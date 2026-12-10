@@ -3,6 +3,9 @@ name: Build iOS IPA
 on:
   workflow_dispatch:
   push:
+    branches:
+      - 'arena/**'
+      - master
     tags:
       - 'v*'
 
