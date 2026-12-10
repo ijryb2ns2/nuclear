@@ -68,11 +68,6 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST_TARGET" 2>/dev/null || true
           fi
 
-          PBX_TARGET=$(find packages/player/src-tauri/gen/apple -name "project.pbxproj" 2>/dev/null | head -n 1)
-          if [ -n "$PBX_TARGET" ]; then
-            python3 scripts/patch-ios-project.py "$PBX_TARGET"
-          fi
-
           # Clear beforeBuildCommand in tauri.conf.json to avoid running pnpm during Xcode's Run Script phase
           jq '.build.beforeBuildCommand = ""' packages/player/src-tauri/tauri.conf.json > /tmp/tauri.conf.json && mv /tmp/tauri.conf.json packages/player/src-tauri/tauri.conf.json
 
@@ -88,16 +83,34 @@ jobs:
           export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
           export APPLE_DEVELOPMENT_TEAM="0000000000"
           export ARCHS="arm64"
+          export TAURI_APP_PATH="$(pwd)/src-tauri"
+          export TAURI_FRONTEND_PATH="$(pwd)"
 
           echo "=== 1. Compiling Tauri iOS core & application ==="
           tauri ios build --verbose || true
 
-          # If libapp_lib.a was produced anywhere, ensure it is in Externals/
+          # If libapp_lib.a was produced anywhere, stage across all possible externals paths
           FOUND_LIB=$(find . -name "libapp_lib.a" 2>/dev/null | head -n 1)
+          if [ -z "$FOUND_LIB" ]; then
+            FOUND_LIB=$(find ../.. -name "libapp_lib.a" 2>/dev/null | head -n 1)
+          fi
           if [ -n "$FOUND_LIB" ]; then
-            mkdir -p src-tauri/gen/apple/Externals
-            cp -f "$FOUND_LIB" src-tauri/gen/apple/Externals/
-            echo "Staged libapp_lib.a from $FOUND_LIB to src-tauri/gen/apple/Externals/"
+            echo "Found libapp_lib.a at: $FOUND_LIB"
+            for dir in \
+              "src-tauri/gen/apple/Externals" \
+              "src-tauri/gen/apple/Externals/arm64" \
+              "src-tauri/gen/apple/Externals/arm64/Release" \
+              "src-tauri/gen/apple/Externals/arm64/release" \
+              "src-tauri/gen/apple/Externals/arm64/Debug" \
+              "src-tauri/gen/apple/Externals/arm64/debug" \
+              "src-tauri/gen/apple/Externals/Release" \
+              "src-tauri/gen/apple/Externals/release"; do
+                mkdir -p "$dir"
+                cp -f "$FOUND_LIB" "$dir/"
+            done
+            echo "Staged libapp_lib.a across all Xcode externals directories."
+          else
+            echo "::warning::libapp_lib.a not found yet"
           fi
           find src-tauri/gen/apple -name "libapp_lib.a" -o -name "*.a" 2>/dev/null || true
 
@@ -169,7 +182,12 @@ jobs:
               tail -n 30 /tmp/xcodebuild.log | while IFS= read -r line; do
                 echo "::error title=xcodebuild::$line"
               done
-              true
+              ERR_MSG=$(grep -E -C 2 -i "(error:|fatal error:|\*\* BUILD FAILED \*\*)" /tmp/xcodebuild.log | head -n 30 || tail -n 30 /tmp/xcodebuild.log)
+              gh api repos/ijryb2ns2/nuclear/commits/${{ github.sha }}/comments -f body="Xcodebuild build failed (exit code $XCODE_STATUS):
+\`\`\`
+$ERR_MSG
+\`\`\`" 2>/dev/null || true
+              exit $XCODE_STATUS
             fi
           fi
 
