@@ -89,28 +89,37 @@ jobs:
           echo "Discovered Project: $XCODEPROJ"
 
           TARGET_FLAG=""
-          SCHEME=""
+          ALL_SCHEMES=""
           if [ -n "$WORKSPACE" ]; then
             TARGET_FLAG="-workspace $WORKSPACE"
-            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json 2>/dev/null | jq -r '.workspace.schemes[0] // empty')
+            ALL_SCHEMES=$(xcodebuild -list -workspace "$WORKSPACE" -json 2>/dev/null | jq -r '.workspace.schemes[]? // empty')
           elif [ -n "$XCODEPROJ" ]; then
             TARGET_FLAG="-project $XCODEPROJ"
-            SCHEME=$(xcodebuild -list -project "$XCODEPROJ" -json 2>/dev/null | jq -r '.project.schemes[0] // empty')
+            ALL_SCHEMES=$(xcodebuild -list -project "$XCODEPROJ" -json 2>/dev/null | jq -r '.project.schemes[]? // empty')
           fi
 
-          if [ -z "$SCHEME" ] || [ "$SCHEME" = "null" ]; then
+          if [ -z "$ALL_SCHEMES" ]; then
             if [ -n "$WORKSPACE" ]; then
-              SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | awk '/Schemes:/{f=1;next} f && NF{gsub(/^[ \t]+/, ""); print; exit}')
+              ALL_SCHEMES=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | awk '/Schemes:/{f=1;next} f && NF{gsub(/^[ \t]+/, ""); print}')
             elif [ -n "$XCODEPROJ" ]; then
-              SCHEME=$(xcodebuild -list -project "$XCODEPROJ" 2>/dev/null | awk '/Schemes:/{f=1;next} f && NF{gsub(/^[ \t]+/, ""); print; exit}')
+              ALL_SCHEMES=$(xcodebuild -list -project "$XCODEPROJ" 2>/dev/null | awk '/Schemes:/{f=1;next} f && NF{gsub(/^[ \t]+/, ""); print}')
             fi
           fi
 
-          if [ -z "$SCHEME" ] || [ "$SCHEME" = "null" ]; then
+          echo "All available schemes:"
+          echo "$ALL_SCHEMES"
+
+          # Pick the application scheme (exclude CocoaPods Pods-* schemes)
+          SCHEME=$(echo "$ALL_SCHEMES" | grep -v '^Pods-' | grep -iE 'nuclear|player|_ios' | head -n 1)
+          if [ -z "$SCHEME" ]; then
+            SCHEME=$(echo "$ALL_SCHEMES" | grep -v '^Pods-' | head -n 1)
+          fi
+          if [ -z "$SCHEME" ]; then
             SCHEME="nuclear_iOS"
           fi
 
-          echo "Using Scheme: $SCHEME"
+          echo "Selected Scheme: $SCHEME"
+          echo "::notice::Selected Scheme for xcodebuild: $SCHEME"
 
           PBX_TARGET=$(find src-tauri/gen/apple -name "project.pbxproj" 2>/dev/null | head -n 1)
           if [ -n "$PBX_TARGET" ]; then
@@ -129,12 +138,15 @@ jobs:
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
               DEVELOPMENT_TEAM="" \
-              SYMROOT="$(pwd)/build" 2>&1 | tee /tmp/xcodebuild.log || {
-                echo "=== xcodebuild warning/log tail ==="
-                tail -n 100 /tmp/xcodebuild.log
-                grep -E "error:|FAILED" /tmp/xcodebuild.log | head -n 20 | while read line; do echo "::error::$line"; done
-                true
-              }
+              SYMROOT="$(pwd)/build" 2>&1 | tee /tmp/xcodebuild.log
+            
+            XCODE_STATUS=${PIPESTATUS[0]}
+            if [ $XCODE_STATUS -ne 0 ]; then
+              echo "::error::xcodebuild build failed with exit code $XCODE_STATUS"
+              tail -n 100 /tmp/xcodebuild.log
+              grep -E "error:|FAILED" /tmp/xcodebuild.log | head -n 20 | while read line; do echo "::error::$line"; done
+              true
+            fi
           fi
 
           echo "=== 3. Inspecting build output ==="

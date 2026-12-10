@@ -12,6 +12,25 @@ def sha256_file(path):
             h.update(chunk)
     return h.hexdigest()
 
+def is_valid_app_bundle(app_path):
+    if not os.path.isdir(app_path):
+        return False
+    # Check for Info.plist
+    info_plist = os.path.join(app_path, "Info.plist")
+    if not os.path.exists(info_plist):
+        return False
+    # Check directory size > 500KB
+    total_size = 0
+    for r, d, files in os.walk(app_path):
+        for f in files:
+            fp = os.path.join(r, f)
+            if not os.path.islink(fp):
+                try:
+                    total_size += os.path.getsize(fp)
+                except Exception:
+                    pass
+    return total_size > 500 * 1024
+
 def find_candidate_artifacts():
     search_dirs = [
         "packages/player/build",
@@ -61,23 +80,33 @@ def find_candidate_artifacts():
                         for app in os.listdir(apps_dir):
                             if app.endswith(".app"):
                                 app_full = os.path.join(apps_dir, app)
-                                print(f"Found app inside xcarchive: {app_full}")
-                                found_xcarchives.append(app_full)
+                                if is_valid_app_bundle(app_full):
+                                    print(f"Found valid app inside xcarchive: {app_full}")
+                                    found_xcarchives.append(app_full)
                     dirs.remove(d)
                 elif d.endswith(".app"):
                     if "Payload" not in root and "node_modules" not in root:
                         app_full = os.path.join(root, d)
-                        print(f"Found app bundle: {app_full}")
-                        found_apps.append(app_full)
+                        if is_valid_app_bundle(app_full):
+                            print(f"Found valid app bundle: {app_full}")
+                            found_apps.append(app_full)
+                        else:
+                            print(f"Skipping incomplete app bundle (missing Info.plist or < 500KB): {app_full}")
                     dirs.remove(d)
 
     def sort_score(p):
         name = os.path.basename(p).lower()
         score = 0
+        if "packages/player/build" in p:
+            score += 50
+        if "build/release-iphoneos" in p.lower():
+            score += 30
         if "nuclear" in name:
             score += 10
         if "release" in p.lower():
             score += 5
+        if "deriveddata" in p.lower():
+            score -= 20
         return score
 
     found_apps.sort(key=sort_score, reverse=True)
@@ -110,6 +139,14 @@ def make_ipa_from_app(app_path, output_ipa):
             shutil.rmtree(dest_app_dir)
         shutil.copytree(app_path, dest_app_dir, symlinks=True, ignore_dangling_symlinks=True)
 
+    print(f"Payload contents: {os.listdir(payload_dir)}")
+    dest_size = sum(
+        os.path.getsize(os.path.join(r, f))
+        for r, _, files in os.walk(dest_app_dir)
+        for f in files if not os.path.islink(os.path.join(r, f))
+    )
+    print(f"::notice::Staged {app_name} size: {dest_size:,} bytes")
+
     print(f"Zipping Payload into {output_ipa_abs}...")
     if os.path.exists(output_ipa_abs):
         os.remove(output_ipa_abs)
@@ -121,6 +158,8 @@ def make_ipa_from_app(app_path, output_ipa):
     # If zip fails or didn't produce file, use macOS ditto fallback
     if ret != 0 or not os.path.exists(output_ipa_abs) or os.path.getsize(output_ipa_abs) < 1000:
         print(f"::warning::zip command returned {ret}, attempting ditto fallback")
+        if os.path.exists(output_ipa_abs):
+            os.remove(output_ipa_abs)
         ditto_cmd = f"cd '{staging_dir}' && ditto -c -k --sequesterRsrc --keepParent Payload '{output_ipa_abs}'"
         os.system(ditto_cmd)
 
