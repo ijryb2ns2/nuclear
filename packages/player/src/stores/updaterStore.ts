@@ -1,3 +1,4 @@
+import { platform } from '@tauri-apps/plugin-os';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { create } from 'zustand';
@@ -34,6 +35,15 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   error: null,
 
   checkForUpdate: async () => {
+    try {
+      const currentPlatform = platform();
+      if (currentPlatform === 'ios' || currentPlatform === 'android') {
+        return;
+      }
+    } catch {
+      // Ignore if platform check fails
+    }
+
     const checkEnabled = getSetting('core.updates.checkForUpdates');
     if (checkEnabled === false) {
       return;
