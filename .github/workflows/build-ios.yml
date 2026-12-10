@@ -33,26 +33,31 @@ jobs:
       - name: Setup Rust & iOS targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile=false
+
+      - name: Prebuild dependencies
+        run: pnpm turbo build --filter='!@nuclearplayer/player'
 
       - name: Initialize Tauri iOS
         run: |
           cd packages/player
-          pnpm tauri ios init
+          pnpm tauri ios init --ci || pnpm tauri ios init
 
       - name: Build Web Frontend
         run: |
-          pnpm turbo build --filter='!@nuclearplayer/player'
           cd packages/player
           pnpm build:frontend
 
       - name: Build iOS IPA
         run: |
           cd packages/player
-          pnpm tauri ios build --export-method development
+          pnpm tauri ios build --export-method development --ci || pnpm tauri ios build --export-method development
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
