@@ -73,11 +73,21 @@ jobs:
             python3 scripts/patch-ios-project.py "$PBX_TARGET"
           fi
 
+          # Clear beforeBuildCommand in tauri.conf.json to avoid running pnpm during Xcode's Run Script phase
+          jq '.build.beforeBuildCommand = ""' packages/player/src-tauri/tauri.conf.json > /tmp/tauri.conf.json && mv /tmp/tauri.conf.json packages/player/src-tauri/tauri.conf.json
+
+          # Symlink CLI tools to /usr/local/bin so Xcode Run Script phases have access to them
+          sudo ln -sf $(which pnpm) /usr/local/bin/pnpm 2>/dev/null || true
+          sudo ln -sf $(which tauri) /usr/local/bin/tauri 2>/dev/null || true
+          sudo ln -sf $(which cargo) /usr/local/bin/cargo 2>/dev/null || true
+          sudo ln -sf $(which rustc) /usr/local/bin/rustc 2>/dev/null || true
+
       - name: Build iOS Application
         run: |
           cd packages/player
           export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
           export APPLE_DEVELOPMENT_TEAM="0000000000"
+          export ARCHS="arm64"
 
           echo "=== 1. Compiling Tauri iOS core & application ==="
           tauri ios build --verbose --no-sign || tauri ios build --verbose || true
@@ -134,6 +144,8 @@ jobs:
               -scheme "$SCHEME" \
               -destination "generic/platform=iOS" \
               -configuration Release \
+              ARCHS="arm64" \
+              ONLY_ACTIVE_ARCH=NO \
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
