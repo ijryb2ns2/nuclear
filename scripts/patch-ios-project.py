@@ -23,6 +23,9 @@ c = re.sub(r'PROVISIONING_PROFILE_SPECIFIER\s*=\s*[^;]+;', 'PROVISIONING_PROFILE
 # Add CODE_SIGNING_ALLOWED and CODE_SIGNING_REQUIRED to all buildSettings
 c = c.replace("buildSettings = {", "buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = \"\";")
 
+# Bypass the PhaseScriptExecution "Build Rust Code" phase since Rust core is pre-compiled
+c = re.sub(r'shellScript = \"[^\"]*tauri ios xcode-script[^\"]*\";', 'shellScript = \"echo \'Skipping inline Rust build, already compiled\'; exit 0;\";', c)
+
 with open(path, "w", encoding="utf-8") as f:
     f.write(c)
 
