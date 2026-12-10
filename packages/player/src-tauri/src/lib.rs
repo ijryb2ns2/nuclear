@@ -99,7 +99,7 @@ pub fn run() {
 
     let specta_builder = specta_builder();
 
-    #[cfg(debug_assertions)]
+    #[cfg(all(debug_assertions, not(any(target_os = "android", target_os = "ios"))))]
     specta_builder
         .export(
             typescript_export_config(),
@@ -117,7 +117,11 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_upload::init())
-        .plugin(
+        .plugin(setup::log_plugin());
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        builder = builder.plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_filter(|label| label == "main")
                 .with_state_flags(
@@ -125,9 +129,10 @@ pub fn run() {
                         .difference(tauri_plugin_window_state::StateFlags::VISIBLE),
                 )
                 .build(),
-        )
-        .plugin(setup::log_plugin());
+        );
+    }
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if !is_flatpak {
         builder = builder
             .plugin(tauri_plugin_updater::Builder::new().build())

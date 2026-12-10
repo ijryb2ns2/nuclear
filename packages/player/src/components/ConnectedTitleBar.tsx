@@ -2,16 +2,21 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { FC } from 'react';
 
 import { useTranslation } from '@nuclearplayer/i18n';
-import { TitleBar } from '@nuclearplayer/ui';
+import { TitleBar, usePlatform } from '@nuclearplayer/ui';
 
 import { useCoreSetting } from '../hooks/useCoreSetting';
 
 const appWindow = getCurrentWindow();
 
 export const ConnectedTitleBar: FC = () => {
+  const platform = usePlatform();
   const [isEnabled] = useCoreSetting<boolean>('appearance.customTitleBar');
   const { t } = useTranslation('titleBar');
   const [titleBarStyle] = useCoreSetting<string>('appearance.titleBarStyle');
+
+  if (platform === 'ios' || platform === 'android') {
+    return null;
+  }
 
   const styleOverride =
     titleBarStyle === 'auto' || !titleBarStyle

@@ -1,22 +1,42 @@
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod events;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod now_playing;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod platform;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod repeat;
 
+use tauri::AppHandle;
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn init_media_controls(_app_handle: AppHandle) {}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::error::Error;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use serde::de::DeserializeOwned;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use serde_json::json;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use souvlaki::{MediaControls, MediaMetadata, OsMediaControls};
-use tauri::{AppHandle, Manager};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri::Manager;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tokio::sync::broadcast::error::RecvError;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::bridge::bridge::Bridge;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use now_playing::{PlaybackState, QueueItem, Track};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use repeat::RepeatMode;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn init_media_controls(app_handle: AppHandle) {
     let bridge = app_handle.state::<Bridge>().inner().clone();
     match MediaSession::new(&app_handle, bridge) {

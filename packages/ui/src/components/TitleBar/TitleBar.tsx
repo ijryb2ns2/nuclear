@@ -43,10 +43,11 @@ export const TitleBar: FC<TitleBarProps> = ({
 }) => {
   const detectedPlatform = usePlatform();
   const resolvedPlatform = styleOverride ?? detectedPlatform;
+  const isMobile = resolvedPlatform === 'ios' || resolvedPlatform === 'android';
   const isMac = resolvedPlatform === 'macos';
   const handleMouseDown = useTitleBarDrag({ onMaximize, onStartDrag });
 
-  const controls = isMac ? (
+  const controls = isMobile ? null : isMac ? (
     <MacWindowControls
       onMinimize={onMinimize}
       onMaximize={onMaximize}

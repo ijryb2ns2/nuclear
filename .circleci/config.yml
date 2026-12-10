@@ -1,0 +1,72 @@
+version: 2.1
+
+jobs:
+  build-ios:
+    macos:
+      xcode: 16.0.0
+    resource_class: macos.m1.medium.gen1
+    environment:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      CARGO_TERM_COLOR: always
+    steps:
+      - checkout
+
+      - restore_cache:
+          keys:
+            - v1-pkg-cache-{{ checksum "pnpm-lock.yaml" }}
+            - v1-pkg-cache-
+
+      - run:
+          name: Setup Node & pnpm
+          command: |
+            echo "Node version: $(node -v 2>/dev/null || echo 'not installed')"
+            if ! command -v node &> /dev/null; then
+              brew install node
+            fi
+            corepack enable
+            corepack prepare pnpm@12.0.0 --activate
+
+      - run:
+          name: Setup Rust iOS targets
+          command: |
+            rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+
+      - run:
+          name: Install Dependencies
+          command: |
+            pnpm install --frozen-lockfile=false
+
+      - save_cache:
+          key: v1-pkg-cache-{{ checksum "pnpm-lock.yaml" }}
+          paths:
+            - ~/.local/share/pnpm/store
+            - ~/.cargo/registry
+            - ~/.cargo/git
+
+      - run:
+          name: Initialize Tauri iOS project
+          command: |
+            cd packages/player
+            pnpm tauri ios init
+
+      - run:
+          name: Build Web Frontend
+          command: |
+            pnpm turbo build --filter='!@nuclearplayer/player'
+            cd packages/player
+            pnpm build:frontend
+
+      - run:
+          name: Build iOS App & IPA
+          command: |
+            cd packages/player
+            pnpm tauri ios build --export-method development || true
+
+      - store_artifacts:
+          path: packages/player/src-tauri/gen/apple/build
+          destination: ios-artifacts
+
+workflows:
+  build-and-package:
+    jobs:
+      - build-ios

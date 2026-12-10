@@ -1,0 +1,88 @@
+# Nuclear iOS (iPad / iPhone) 建置與 IPA 打包指南
+
+本專案已完成相容 iOS 與行動裝置的架構改造：
+1. **Rust 後端隔離**：將桌面專用依賴（`discord-rich-presence`、`souvlaki`、`tauri-plugin-window-state`、`tauri-plugin-updater`）進行條件編譯隔離，使後端可順利編譯至 `aarch64-apple-ios`。
+2. **音源解析雙軌支援**：桌面端保留 `yt-dlp`，行動端自動切換至遠端串流解析備案（Piped / 遠端 API），繞過 iOS 沙盒禁止執行子行程 CLI 的限制。
+3. **系統媒體控制**：加入 HTML5 `navigator.mediaSession` 整合，支援 iOS 控制中心、動態島（Dynamic Island）與鎖定畫面切歌/播放控制。
+4. **介面與安全區域適配**：加入 `viewport-fit=cover` 與 CSS `env(safe-area-inset-*)` 邊距，防止瀏海與 Home 橫條遮擋。
+
+---
+
+## 🛠️ 事前環境準備（需在 macOS 環境執行）
+
+由於打包 iOS 應用程式（`.ipa`）需要 Apple 專有的 SDK 與工具鏈，建置工作必須在一台裝有 **macOS** 的電腦上進行。
+
+### 1. 安裝 Xcode 與 Command Line Tools
+從 Mac App Store 安裝 Xcode，並在終端機安裝命令列工具：
+```bash
+xcode-select --install
+```
+
+### 2. 安裝 Rust iOS 目標架構
+```bash
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+```
+
+### 3. 安裝依賴套件
+在專案根目錄安裝專案 Node 依賴：
+```bash
+corepack enable
+pnpm install
+```
+
+---
+
+## 🚀 初始化與建置 iOS 專案
+
+### 步驟 1：初始化 Tauri iOS 專案
+進入 `packages/player` 目錄執行初始化指令：
+```bash
+cd packages/player
+pnpm tauri ios init
+```
+此步驟會在 `packages/player/src-tauri/gen/apple` 生成 Xcode 專案。
+
+### 步驟 2：設定 iOS 權限與背景播放（Background Audio）
+1. 使用 Xcode 打開專案：
+   ```bash
+   pnpm tauri ios open
+   ```
+2. 在 Xcode 導航樹中選擇主專案（Target -> `nuclear_iOS`）。
+3. 切換到 **Signing & Capabilities** 標籤頁：
+   - **Team**：選擇你的 Apple 開發者帳號（免費個人 Apple ID 亦可）。
+   - **Bundle Identifier**：設定為你的唯一識別碼（如 `com.yourname.nuclear`）。
+   - 點擊 **+ Capability**，添加 **Background Modes**。
+   - 在 Background Modes 清單中勾選：
+     -  **Audio, AirPlay, and Picture in Picture**（*關鍵：確保背景與螢幕鎖定時音樂不中斷*）。
+
+---
+
+## 📱 測試與導出 IPA
+
+### 在 iOS 模擬器或連接的實體裝置上運行
+```bash
+# 開發模式除錯
+pnpm tauri ios dev
+```
+
+### 打包 Release 導出 IPA
+
+#### 方式 A：透過 Tauri CLI 打包
+```bash
+pnpm tauri ios build --export-method development
+```
+打包完成後，`.ipa` 檔案會產生於 `src-tauri/gen/apple/build/` 目錄中。
+
+#### 方式 B：透過 Xcode 手動導出
+1. 在 Xcode 頂部選單選擇目標為 **Any iOS Device (arm64)**。
+2. 點選功能表 **Product** -> **Archive**。
+3. 封存完成後，在 Organizer 視窗點擊 **Distribute App**。
+4. 選擇發布方式（**Development**、**Ad Hoc** 或 **TestFlight**）。
+5. 依照精靈指示導出 `.ipa` 檔案。
+
+---
+
+## 📲 如何安裝到 iPad / iPhone
+
+* **開發者自簽**：直接用 Xcode 連接手機並按 Run（Cmd + R）安裝。
+* **側載工具（Sideloading）**：將產出的 `.ipa` 透過 **AltStore**、**SideStore**、**Sideloadly** 或 **TrollStore** 側載至裝置。

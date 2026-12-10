@@ -510,16 +510,24 @@ pub async fn ensure_binary(app_handle: &AppHandle) -> Result<PathBuf, String> {
 #[command]
 #[specta::specta]
 pub async fn ytdlp_ensure_installed(app_handle: AppHandle) -> Result<bool, String> {
-    let ytdlp_dir = ytdlp_dir(&app_handle)?;
-    let already_installed = ytdlp_dir.join(binary_name()).exists();
-    let binary_path = ensure_binary(&app_handle).await?;
-
-    if already_installed {
-        debug!("[yt-dlp] Already installed at {:?}", binary_path);
-        check_for_update(&app_handle, &ytdlp_dir, &binary_path).await;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = app_handle;
+        Ok(false)
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let ytdlp_dir = ytdlp_dir(&app_handle)?;
+        let already_installed = ytdlp_dir.join(binary_name()).exists();
+        let binary_path = ensure_binary(&app_handle).await?;
 
-    Ok(already_installed)
+        if already_installed {
+            debug!("[yt-dlp] Already installed at {:?}", binary_path);
+            check_for_update(&app_handle, &ytdlp_dir, &binary_path).await;
+        }
+
+        Ok(already_installed)
+    }
 }
 
 #[cfg(test)]

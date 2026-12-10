@@ -110,31 +110,39 @@ async fn run_ytdlp(
     options: &[&str],
     target: &str,
 ) -> Result<String, String> {
-    let program = ensure_binary(app_handle).await?;
-    let mut cmd = Command::new(&program);
-    cmd.args(build_args(options, target))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+        let _ = (app_handle, options, target);
+        return Err("yt-dlp subprocess is not supported on mobile (iOS/Android).".into());
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let program = ensure_binary(app_handle).await?;
+        let mut cmd = Command::new(&program);
+        cmd.args(build_args(options, target))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
 
-    let output = cmd.output().map_err(|error| {
-        error!("[yt-dlp] Failed to execute: {}", error);
-        format!("Failed to execute yt-dlp: {}. Is yt-dlp installed?", error)
-    })?;
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        error!("[yt-dlp] Command failed: {}", stderr);
-        return Err(format!("yt-dlp failed: {}", stderr));
+        let output = cmd.output().map_err(|error| {
+            error!("[yt-dlp] Failed to execute: {}", error);
+            format!("Failed to execute yt-dlp: {}. Is yt-dlp installed?", error)
+        })?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            error!("[yt-dlp] Command failed: {}", stderr);
+            return Err(format!("yt-dlp failed: {}", stderr));
+        }
+
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
-
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 fn parse_ndjson_entries(stdout: &str) -> Vec<YtdlpJson> {

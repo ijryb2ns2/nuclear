@@ -7,22 +7,40 @@ import type {
   YtdlpStreamInfo,
 } from '@nuclearplayer/plugin-sdk';
 
+import {
+  fetchRemotePlaylist,
+  fetchRemoteSearch,
+  fetchRemoteStream,
+} from './remoteStreamFallback';
+
 export const ytdlpHost: YtdlpHost = {
   search: async (
     query: string,
     maxResults?: number,
   ): Promise<YtdlpSearchResult[]> => {
-    return invoke<YtdlpSearchResult[]>('ytdlp_search', {
-      query,
-      maxResults: maxResults ?? 10,
-    });
+    try {
+      return await invoke<YtdlpSearchResult[]>('ytdlp_search', {
+        query,
+        maxResults: maxResults ?? 10,
+      });
+    } catch {
+      return fetchRemoteSearch(query, maxResults ?? 10);
+    }
   },
 
   getStream: async (url: string): Promise<YtdlpStreamInfo> => {
-    return invoke<YtdlpStreamInfo>('ytdlp_get_stream', { url });
+    try {
+      return await invoke<YtdlpStreamInfo>('ytdlp_get_stream', { url });
+    } catch {
+      return fetchRemoteStream(url);
+    }
   },
 
   getPlaylist: async (url: string): Promise<YtdlpPlaylistInfo> => {
-    return invoke<YtdlpPlaylistInfo>('ytdlp_get_playlist', { url });
+    try {
+      return await invoke<YtdlpPlaylistInfo>('ytdlp_get_playlist', { url });
+    } catch {
+      return fetchRemotePlaylist(url);
+    }
   },
 };

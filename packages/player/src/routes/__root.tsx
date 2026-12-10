@@ -56,8 +56,15 @@ const RootComponent = () => {
   const openSettings = useSettingsModalStore((state) => state.open);
   const isStartingUp = useStartupStore((state) => state.isStartingUp);
   useEffect(() => {
-    const window = getCurrentWindow();
-    window.show().then(() => window.setFocus());
+    try {
+      const window = getCurrentWindow();
+      window
+        .show()
+        .then(() => window.setFocus())
+        .catch(() => {});
+    } catch {
+      // Ignore on mobile
+    }
   }, []);
   return (
     <PlayerShell onContextMenu={(e) => e.preventDefault()}>

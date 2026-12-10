@@ -1,15 +1,22 @@
 use std::sync::Mutex;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use discord_rich_presence::{activity, DiscordIpc, DiscordIpcClient};
 use serde::Deserialize;
 use tauri::{command, Manager, State};
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const DISCORD_APP_ID: &str = "1038970224050962582";
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub struct DiscordState {
     pub client: Mutex<Option<DiscordIpcClient>>,
 }
 
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub struct DiscordState;
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn try_reconnect(
     client_guard: &mut Option<DiscordIpcClient>,
 ) -> Option<&mut DiscordIpcClient> {
@@ -22,6 +29,7 @@ fn try_reconnect(
     Some(client_guard.insert(client))
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn with_reconnect<F>(
     client_guard: &mut Option<DiscordIpcClient>,
     operation: F,
@@ -42,38 +50,57 @@ where
 }
 
 pub fn init_discord(app_handle: tauri::AppHandle) {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     app_handle.manage(DiscordState {
         client: Mutex::new(None),
     });
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    app_handle.manage(DiscordState);
 }
 
 #[command]
 #[specta::specta]
 pub fn discord_connect(state: State<'_, DiscordState>) -> Result<(), String> {
-    let mut client_guard = state.client.lock().map_err(|err| err.to_string())?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let mut client_guard = state.client.lock().map_err(|err| err.to_string())?;
 
-    if client_guard.is_some() {
-        return Ok(());
+        if client_guard.is_some() {
+            return Ok(());
+        }
+
+        let mut client = DiscordIpcClient::new(DISCORD_APP_ID);
+        client.connect().map_err(|err| err.to_string())?;
+
+        *client_guard = Some(client);
+        Ok(())
     }
-
-    let mut client = DiscordIpcClient::new(DISCORD_APP_ID);
-    client.connect().map_err(|err| err.to_string())?;
-
-    *client_guard = Some(client);
-    Ok(())
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = state;
+        Ok(())
+    }
 }
 
 #[command]
 #[specta::specta]
 pub fn discord_disconnect(state: State<'_, DiscordState>) -> Result<(), String> {
-    let mut client_guard = state.client.lock().map_err(|err| err.to_string())?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let mut client_guard = state.client.lock().map_err(|err| err.to_string())?;
 
-    if let Some(mut client) = client_guard.take() {
-        let _ = client.clear_activity();
-        let _ = client.close();
+        if let Some(mut client) = client_guard.take() {
+            let _ = client.clear_activity();
+            let _ = client.close();
+        }
+
+        Ok(())
     }
-
-    Ok(())
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = state;
+        Ok(())
+    }
 }
 
 #[derive(Deserialize, specta::Type)]
@@ -89,6 +116,7 @@ pub struct TrackPresence {
     end_timestamp: Option<i64>,
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn build_activity(track: &TrackPresence) -> activity::Activity<'_> {
     let mut payload = activity::Activity::new()
         .activity_type(activity::ActivityType::Listening)
@@ -122,22 +150,39 @@ pub fn discord_set_activity(
     state: State<'_, DiscordState>,
     track: TrackPresence,
 ) -> Result<bool, String> {
-    let mut client_guard = state.client.lock().map_err(|err| err.to_string())?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let mut client_guard = state.client.lock().map_err(|err| err.to_string())?;
 
-    with_reconnect(&mut client_guard, |client| {
-        let payload = build_activity(&track);
-        client.set_activity(payload)?;
-        Ok(())
-    })
+        with_reconnect(&mut client_guard, |client| {
+            let payload = build_activity(&track);
+            client.set_activity(payload)?;
+            Ok(())
+        })
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = state;
+        let _ = track;
+        Ok(false)
+    }
 }
 
 #[command]
 #[specta::specta]
 pub fn discord_clear_activity(state: State<'_, DiscordState>) -> Result<bool, String> {
-    let mut client_guard = state.client.lock().map_err(|err| err.to_string())?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let mut client_guard = state.client.lock().map_err(|err| err.to_string())?;
 
-    with_reconnect(&mut client_guard, |client| {
-        client.clear_activity()?;
-        Ok(())
-    })
+        with_reconnect(&mut client_guard, |client| {
+            client.clear_activity()?;
+            Ok(())
+        })
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = state;
+        Ok(false)
+    }
 }
