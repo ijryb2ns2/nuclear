@@ -57,7 +57,7 @@ jobs:
       - name: Initialize Tauri iOS
         run: |
           cd packages/player
-          tauri ios init
+          npx tauri ios init --ci || npx tauri ios init || true
 
       - name: Configure iOS Project (Background Audio & Signing)
         run: |
@@ -68,76 +68,80 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST_TARGET" 2>/dev/null || true
           fi
 
-          SED_TARGET=$(find packages/player/src-tauri/gen/apple -name "project.pbxproj" 2>/dev/null | head -n 1)
-          if [ -n "$SED_TARGET" ]; then
-            echo "Found project.pbxproj at $SED_TARGET"
-            sed -i '' 's/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g' "$SED_TARGET" 2>/dev/null || true
-            sed -i '' 's/DEVELOPMENT_TEAM = "";/DEVELOPMENT_TEAM = 0000000000;/g' "$SED_TARGET" 2>/dev/null || true
-            sed -i '' 's/CODE_SIGN_IDENTITY = "iPhone Developer";/CODE_SIGN_IDENTITY = "";/g' "$SED_TARGET" 2>/dev/null || true
-            sed -i '' '/buildSettings = {/a\
-            CODE_SIGNING_ALLOWED = NO;\
-            CODE_SIGNING_REQUIRED = NO;' "$SED_TARGET" 2>/dev/null || true
+          PBX_TARGET=$(find packages/player/src-tauri/gen/apple -name "project.pbxproj" 2>/dev/null | head -n 1)
+          if [ -n "$PBX_TARGET" ]; then
+            echo "Patching project.pbxproj at $PBX_TARGET for manual unsigned builds..."
+            python3 -c "
+import sys
+path = sys.argv[1]
+with open(path, 'r', encoding='utf-8') as f:
+    c = f.read()
+c = c.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;')
+c = c.replace('DEVELOPMENT_TEAM = \"\";', 'DEVELOPMENT_TEAM = 0000000000;')
+c = c.replace('CODE_SIGN_IDENTITY = \"iPhone Developer\";', 'CODE_SIGN_IDENTITY = \"\";')
+c = c.replace('buildSettings = {', 'buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;')
+with open(path, 'w', encoding='utf-8') as f:
+    f.write(c)
+" "$PBX_TARGET"
           fi
 
       - name: Build iOS Application
         run: |
           cd packages/player
-          echo "=== ATTEMPTING TAURI IOS BUILD ==="
           export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
           export APPLE_DEVELOPMENT_TEAM="0000000000"
-          tauri ios build --verbose || true
 
-          PRODUCED=$(find src-tauri/gen/apple -name "*.app" -o -name "*.ipa" 2>/dev/null | head -n 1)
-          if [ -z "$PRODUCED" ]; then
-            echo "No .app or .ipa produced by tauri cli, falling back to xcodebuild..."
+          echo "=== 1. BUILDING VIA TAURI ARCHIVE-ONLY ==="
+          npx tauri ios build --ci --archive-only || npx tauri ios build --archive-only || true
+
+          echo "=== 2. FALLBACK VIA XCODEBUILD IF NEEDED ==="
+          APP_EXISTS=$(find $HOME/Library/Developer/Xcode src-tauri/gen/apple -name "*.app" 2>/dev/null | head -n 1)
+          if [ -z "$APP_EXISTS" ]; then
             XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
             echo "Found Xcode project: $XCODEPROJ"
             if [ -n "$XCODEPROJ" ]; then
-              SCHEME=$(xcodebuild -project "$XCODEPROJ" -list 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{gsub(/^[ \t]+/,"");print;exit}')
-              echo "Building scheme: '$SCHEME' via xcodebuild..."
-              xcodebuild build \
+              SCHEME=$(xcodebuild -project "$XCODEPROJ" -list 2>/dev/null | grep -A 5 "Schemes:" | tail -n +2 | tr -d ' ' | head -n 1)
+              echo "Building scheme: '$SCHEME' with xcodebuild..."
+              mkdir -p build
+              xcodebuild archive \
                 -project "$XCODEPROJ" \
                 -scheme "$SCHEME" \
                 -destination "generic/platform=iOS" \
-                -configuration Release \
+                -archivePath "$(pwd)/build/Nuclear.xcarchive" \
                 CODE_SIGNING_ALLOWED=NO \
                 CODE_SIGNING_REQUIRED=NO \
                 CODE_SIGN_IDENTITY="" \
-                DEVELOPMENT_TEAM="" \
-                SYMROOT="$(pwd)/src-tauri/gen/apple/build"
+                DEVELOPMENT_TEAM=""
             fi
           else
-            echo "Artifact produced by tauri cli: $PRODUCED"
+            echo "Found existing app bundle: $APP_EXISTS"
           fi
 
       - name: Package IPA
         run: |
-          echo "=== SEARCHING FOR ALL BUILT .app OR .ipa FILES ==="
+          echo "=== SEARCHING FOR GENERATED .app OR .ipa FILES ==="
           find . -name "*.ipa" -o -name "*.app" -o -name "*.xcarchive"
 
-          FOUND_IPA=$(find . -name "*.ipa" -not -path "*/Payload/*" | head -n 1)
-          if [ -n "$FOUND_IPA" ]; then
+          FOUND_IPA=$(find . -name "*.ipa" -not -path "*/Payload/*" 2>/dev/null | head -n 1)
+          if [ -n "$FOUND_IPA" ] && [ -s "$FOUND_IPA" ]; then
             echo "Found existing IPA at $FOUND_IPA"
             cp "$FOUND_IPA" nuclear-ios.ipa
           else
-            FOUND_APP=$(find packages/player -name "*.app" | head -n 1)
-            if [ -z "$FOUND_APP" ]; then
-              FOUND_APP=$(find . -name "*.app" -not -path "*/build/*" | head -n 1)
-            fi
+            FOUND_APP=$(find packages/player $HOME/Library/Developer/Xcode -name "*.app" 2>/dev/null | head -n 1)
             if [ -n "$FOUND_APP" ]; then
-              echo "Packaging app at $FOUND_APP into nuclear-ios.ipa..."
-              rm -rf ipa_build && mkdir -p ipa_build/Payload
-              cp -a "$FOUND_APP" ipa_build/Payload/
-              (cd ipa_build && zip -yr ../nuclear-ios.ipa Payload)
-              rm -rf ipa_build
+              echo "Packaging app from $FOUND_APP into nuclear-ios.ipa..."
+              rm -rf ipa_staging && mkdir -p ipa_staging/Payload
+              cp -a "$FOUND_APP" ipa_staging/Payload/
+              (cd ipa_staging && zip -yr ../nuclear-ios.ipa Payload)
+              rm -rf ipa_staging
             fi
           fi
 
-          if [ -f "nuclear-ios.ipa" ]; then
+          if [ -f "nuclear-ios.ipa" ] && [ $(wc -c < "nuclear-ios.ipa") -gt 1000 ]; then
             echo "Successfully generated nuclear-ios.ipa:"
             ls -lh nuclear-ios.ipa
           else
-            echo "ERROR: nuclear-ios.ipa was not found or created!"
+            echo "ERROR: nuclear-ios.ipa was not found or is empty!"
             exit 1
           fi
 
