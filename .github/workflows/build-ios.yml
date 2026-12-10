@@ -183,10 +183,8 @@ jobs:
                 echo "::error title=xcodebuild::$line"
               done
               ERR_MSG=$(grep -E -C 2 -i "(error:|fatal error:|\*\* BUILD FAILED \*\*)" /tmp/xcodebuild.log | head -n 30 || tail -n 30 /tmp/xcodebuild.log)
-              gh api repos/ijryb2ns2/nuclear/commits/${{ github.sha }}/comments -f body="Xcodebuild build failed (exit code $XCODE_STATUS):
-\`\`\`
-$ERR_MSG
-\`\`\`" 2>/dev/null || true
+              echo "$ERR_MSG" > /tmp/xcode_err.txt
+              gh api repos/ijryb2ns2/nuclear/commits/${{ github.sha }}/comments -F body=@/tmp/xcode_err.txt 2>/dev/null || true
               exit $XCODE_STATUS
             fi
           fi
