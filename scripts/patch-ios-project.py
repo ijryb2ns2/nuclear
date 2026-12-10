@@ -24,7 +24,21 @@ c = re.sub(r'PROVISIONING_PROFILE_SPECIFIER\s*=\s*[^;]+;', 'PROVISIONING_PROFILE
 c = c.replace("buildSettings = {", "buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = \"\";")
 
 # Bypass the PhaseScriptExecution "Build Rust Code" phase since Rust core is pre-compiled
-c = re.sub(r'shellScript = \"[^\"]*tauri ios xcode-script[^\"]*\";', 'shellScript = \"echo \'Skipping inline Rust build, already compiled\'; exit 0;\";', c)
+lines = c.splitlines()
+new_lines = []
+skip = False
+for line in lines:
+    if "/* Build Rust Code */" in line:
+        skip = True
+    if skip and line.strip().startswith("shellScript ="):
+        new_lines.append("\t\t\tshellScript = \"echo 'Skipping inline Rust build, already compiled'; exit 0;\";")
+        skip = False
+    elif "xcode-script" in line:
+        new_lines.append("\t\t\tshellScript = \"echo 'Skipping inline Rust build, already compiled'; exit 0;\";")
+    else:
+        new_lines.append(line)
+
+c = "\n".join(new_lines)
 
 with open(path, "w", encoding="utf-8") as f:
     f.write(c)

@@ -94,7 +94,15 @@ jobs:
 
           # Ensure libapp_lib.a is staged into Externals/
           STATIC_LIB=$(find src-tauri/target -name "libapp_lib.a" 2>/dev/null | grep release | head -n 1)
-          if [ -n "$STATIC_LIB" ]; then
+          if [ -z "$STATIC_LIB" ]; then
+            STATIC_LIB=$(find src-tauri/target -name "libapp_lib.a" 2>/dev/null | head -n 1)
+          fi
+          if [ -z "$STATIC_LIB" ]; then
+            echo "Building Rust app_lib directly for aarch64-apple-ios..."
+            cargo build --package player --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib
+            STATIC_LIB="src-tauri/target/aarch64-apple-ios/release/libapp_lib.a"
+          fi
+          if [ -n "$STATIC_LIB" ] && [ -f "$STATIC_LIB" ]; then
             mkdir -p src-tauri/gen/apple/Externals
             cp -f "$STATIC_LIB" src-tauri/gen/apple/Externals/
             echo "Staged libapp_lib.a from $STATIC_LIB to src-tauri/gen/apple/Externals/"
