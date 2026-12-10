@@ -18,6 +18,10 @@ pub mod stream_server;
 mod win_mixer;
 pub mod windows;
 pub mod ytdlp;
+#[cfg_attr(
+    any(target_os = "android", target_os = "ios"),
+    path = "ytdlp_setup_mobile.rs"
+)]
 pub mod ytdlp_setup;
 pub mod ytdlp_verify;
 

@@ -47,12 +47,14 @@ pub fn init_media_controls(app_handle: AppHandle) {
     }
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 struct MediaSession {
     controls: OsMediaControls,
     bridge: Bridge,
     current_item_id: Option<String>,
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 impl MediaSession {
     fn new(app_handle: &AppHandle, bridge: Bridge) -> Result<Self> {
         let mut controls = OsMediaControls::new(platform::config(app_handle)?)?;

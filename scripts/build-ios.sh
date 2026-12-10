@@ -23,6 +23,17 @@ for attempt in 1 2; do
   fi
 
   echo "::error::iOS build failed (exit $status). See ios-build-diagnostics artifact."
+  python3 - "$log" <<'PY'
+import pathlib
+import re
+import sys
+
+lines = pathlib.Path(sys.argv[1]).read_text(errors='replace').splitlines()
+errors = [line for line in lines if re.search(r'error(?:\[E\d+\])?:|fatal error:', line, re.I)]
+for line in errors[-20:]:
+    escaped = line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+    print(f'::error title=iOS compiler::{escaped}')
+PY
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {
       printf '### iOS build failed\n\nExit code: %s. Full output is in the diagnostics artifact.\n\n```text\n' "$status"
