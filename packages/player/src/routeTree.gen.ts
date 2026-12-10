@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as HistoryRouteImport } from './routes/history'
-import { Route as InkRouteImport } from './routes/ink'
 import { Route as LyricsRouteImport } from './routes/lyrics'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SourcesRouteImport } from './routes/sources'
@@ -39,11 +38,6 @@ const DashboardRoute = DashboardRouteImport.update({
 const HistoryRoute = HistoryRouteImport.update({
   id: '/history',
   path: '/history',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InkRoute = InkRouteImport.update({
-  id: '/ink',
-  path: '/ink',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LyricsRoute = LyricsRouteImport.update({
@@ -114,7 +108,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/history': typeof HistoryRoute
-  '/ink': typeof InkRoute
   '/lyrics': typeof LyricsRoute
   '/search': typeof SearchRoute
   '/sources': typeof SourcesRoute
@@ -132,7 +125,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/history': typeof HistoryRoute
-  '/ink': typeof InkRoute
   '/lyrics': typeof LyricsRoute
   '/search': typeof SearchRoute
   '/sources': typeof SourcesRoute
@@ -151,7 +143,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/history': typeof HistoryRoute
-  '/ink': typeof InkRoute
   '/lyrics': typeof LyricsRoute
   '/search': typeof SearchRoute
   '/sources': typeof SourcesRoute
@@ -171,7 +162,6 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/history'
-    | '/ink'
     | '/lyrics'
     | '/search'
     | '/sources'
@@ -189,7 +179,6 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/history'
-    | '/ink'
     | '/lyrics'
     | '/search'
     | '/sources'
@@ -207,7 +196,6 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/history'
-    | '/ink'
     | '/lyrics'
     | '/search'
     | '/sources'
@@ -226,7 +214,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRoute: typeof DashboardRoute
   HistoryRoute: typeof HistoryRoute
-  InkRoute: typeof InkRoute
   LyricsRoute: typeof LyricsRoute
   SearchRoute: typeof SearchRoute
   SourcesRoute: typeof SourcesRoute
@@ -262,13 +249,6 @@ declare module '@tanstack/react-router' {
       path: '/history'
       fullPath: '/history'
       preLoaderRoute: typeof HistoryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/ink': {
-      id: '/ink'
-      path: '/ink'
-      fullPath: '/ink'
-      preLoaderRoute: typeof InkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/lyrics': {
@@ -362,7 +342,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRoute: DashboardRoute,
   HistoryRoute: HistoryRoute,
-  InkRoute: InkRoute,
   LyricsRoute: LyricsRoute,
   SearchRoute: SearchRoute,
   SourcesRoute: SourcesRoute,

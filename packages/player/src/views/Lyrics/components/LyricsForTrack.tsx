@@ -10,7 +10,6 @@ import { useCoreSetting } from '../../../hooks/useCoreSetting';
 import { useLyricsOffset } from '../../../hooks/useLyricsOffset';
 import { useProviders } from '../../../hooks/useProviders';
 import { useLyrics } from '../hooks/useLyrics';
-import { BrutalistLyricsView } from './BrutalistLyricsView';
 import { LyricsContent } from './LyricsContent';
 import { LyricsToolbar } from './LyricsToolbar';
 
@@ -19,7 +18,6 @@ type LyricsForTrackProps = {
 };
 
 export const LyricsForTrack: FC<LyricsForTrackProps> = ({ currentItem }) => {
-  const [isBrutalistMode, setIsBrutalistMode] = useState(true);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const providers = useProviders('lyrics');
   const { data: results = [], isLoading } = useLyrics(currentItem, providers);
@@ -29,39 +27,16 @@ export const LyricsForTrack: FC<LyricsForTrackProps> = ({ currentItem }) => {
   const [textSize] = useCoreSetting<number>('lyrics.textSize');
   const { offsetMs, showEarlier, showLater } = useLyricsOffset();
 
-  if (isBrutalistMode) {
-    return (
-      <BrutalistLyricsView
-        currentItem={currentItem}
-        lyrics={
-          selectedResult?.lyrics?.type === 'lineSynced'
-            ? selectedResult.lyrics
-            : undefined
-        }
-        offsetMs={offsetMs}
-        onToggleMode={() => setIsBrutalistMode(false)}
-      />
-    );
-  }
-
   return (
     <>
-      <div className="flex items-center justify-between">
-        <LyricsToolbar
-          results={results}
-          selectedResult={selectedResult}
-          onSelectProvider={setSelectedProviderId}
-          offsetMs={offsetMs}
-          onShowEarlier={showEarlier}
-          onShowLater={showLater}
-        />
-        <button
-          onClick={() => setIsBrutalistMode(true)}
-          className="mr-6 cursor-pointer rounded border border-neutral-700 bg-neutral-900 px-3 py-1 text-xs font-bold text-neutral-300 hover:text-white"
-        >
-          POSTER VIEW
-        </button>
-      </div>
+      <LyricsToolbar
+        results={results}
+        selectedResult={selectedResult}
+        onSelectProvider={setSelectedProviderId}
+        offsetMs={offsetMs}
+        onShowEarlier={showEarlier}
+        onShowLater={showLater}
+      />
       <ScrollableArea
         data-testid="lyrics-scroll-area"
         viewportRef={viewportRef}
