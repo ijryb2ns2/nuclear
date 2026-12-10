@@ -44,6 +44,7 @@ jobs:
       - name: Install macOS prerequisites
         run: |
           brew install xcodegen || true
+          npm install -g @tauri-apps/cli
 
       - name: Prebuild dependencies
         run: pnpm turbo build --filter='!@nuclearplayer/player'
@@ -56,10 +57,7 @@ jobs:
       - name: Initialize Tauri iOS
         run: |
           cd packages/player
-          echo "### Tauri iOS Init Log" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          pnpm tauri ios init --ci 2>&1 | tee -a $GITHUB_STEP_SUMMARY || pnpm tauri ios init 2>&1 | tee -a $GITHUB_STEP_SUMMARY || true
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          tauri ios init
 
       - name: Configure iOS Project (Background Audio & Signing)
         run: |
@@ -86,15 +84,12 @@ jobs:
           cd packages/player
           export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
           export APPLE_DEVELOPMENT_TEAM="0000000000"
-          echo "### Tauri iOS Build Log" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          pnpm tauri ios build --ci --archive-only 2>&1 | tee -a $GITHUB_STEP_SUMMARY || pnpm tauri ios build --ci --export-method development 2>&1 | tee -a $GITHUB_STEP_SUMMARY || true
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          tauri ios build --export-method development || tauri ios build --debug
 
       - name: Package IPA
         run: |
           mkdir -p build/Payload
-          APP_PATH=$(find $HOME/Library/Developer/Xcode/ -name "*.app" -type d 2>/dev/null | head -n1)
+          APP_PATH=$(find $HOME/Library/Developer/Xcode/DerivedData -name "*.app" -type d 2>/dev/null | head -n1)
           if [ -z "$APP_PATH" ]; then
             APP_PATH=$(find packages/player/src-tauri/gen/apple -name "*.app" -type d 2>/dev/null | head -n1)
           fi
