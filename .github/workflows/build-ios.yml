@@ -82,9 +82,36 @@ jobs:
       - name: Build iOS Application
         run: |
           cd packages/player
+          echo "=== TAURI IOS CLI HELP ==="
+          tauri ios build --help || true
+
+          echo "=== ATTEMPTING TAURI IOS BUILD ==="
           export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
           export APPLE_DEVELOPMENT_TEAM="0000000000"
-          tauri ios build --no-sign || tauri ios build --archive-only --no-sign || tauri ios build --archive-only || tauri ios build --export-method development
+          tauri ios build --verbose || true
+
+          echo "=== CHECKING GENERATED ARTIFACTS / BUILDING VIA XCODEBUILD ==="
+          APP_EXISTS=$(find src-tauri/gen/apple $HOME/Library/Developer/Xcode -name "*.app" -type d 2>/dev/null | head -n 1)
+          if [ -z "$APP_EXISTS" ]; then
+            XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
+            echo "Found Xcode project: $XCODEPROJ"
+            if [ -n "$XCODEPROJ" ]; then
+              SCHEME=$(xcodebuild -project "$XCODEPROJ" -list 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{gsub(/^[ \t]+/,"");print;exit}')
+              echo "Building scheme: '$SCHEME' via xcodebuild..."
+              xcodebuild build \
+                -project "$XCODEPROJ" \
+                -scheme "$SCHEME" \
+                -destination "generic/platform=iOS" \
+                -configuration Release \
+                CODE_SIGNING_ALLOWED=NO \
+                CODE_SIGNING_REQUIRED=NO \
+                CODE_SIGN_IDENTITY="" \
+                DEVELOPMENT_TEAM="" \
+                SYMROOT="$(pwd)/src-tauri/gen/apple/build"
+            fi
+          else
+            echo "App already built: $APP_EXISTS"
+          fi
 
       - name: Package IPA
         run: |
@@ -95,10 +122,12 @@ jobs:
             cp -a "$APP_PATH" build/Payload/
             cd build && zip -yr ../nuclear-ios.ipa Payload
             cd ..
+            echo "Successfully packaged nuclear-ios.ipa"
+            ls -lh nuclear-ios.ipa
           fi
           IPA_PATH=$(find packages/player/src-tauri/gen/apple -name "*.ipa" 2>/dev/null | head -n1)
           if [ -n "$IPA_PATH" ] && [ ! -f "nuclear-ios.ipa" ]; then
-            echo "Found IPA at: $IPA_PATH"
+            echo "Found existing IPA at: $IPA_PATH"
             cp "$IPA_PATH" nuclear-ios.ipa
           fi
 
@@ -110,5 +139,4 @@ jobs:
             nuclear-ios.ipa
             packages/player/src-tauri/gen/apple/build/**/*.ipa
             packages/player/src-tauri/gen/apple/build/**/*.app
-            packages/player/src-tauri/gen/apple/build/**/*.xcarchive
-          if-no-files-found: warn
+          if-no-files-found: error
