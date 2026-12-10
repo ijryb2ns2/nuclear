@@ -41,6 +41,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
 
+      - name: Install macOS prerequisites
+        run: |
+          brew install xcodegen || true
+
       - name: Prebuild dependencies
         run: pnpm turbo build --filter='!@nuclearplayer/player'
 
@@ -52,7 +56,10 @@ jobs:
       - name: Initialize Tauri iOS
         run: |
           cd packages/player
-          pnpm tauri ios init --ci || pnpm tauri ios init || true
+          echo "### Tauri iOS Init Log" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          pnpm tauri ios init --ci 2>&1 | tee -a $GITHUB_STEP_SUMMARY || pnpm tauri ios init 2>&1 | tee -a $GITHUB_STEP_SUMMARY || true
+          echo '```' >> $GITHUB_STEP_SUMMARY
 
       - name: Configure iOS Project (Background Audio & Signing)
         run: |
@@ -79,7 +86,10 @@ jobs:
           cd packages/player
           export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
           export APPLE_DEVELOPMENT_TEAM="0000000000"
-          pnpm tauri ios build --ci --archive-only || pnpm tauri ios build --ci --export-method development || pnpm tauri ios build --ci || true
+          echo "### Tauri iOS Build Log" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          pnpm tauri ios build --ci --archive-only 2>&1 | tee -a $GITHUB_STEP_SUMMARY || pnpm tauri ios build --ci --export-method development 2>&1 | tee -a $GITHUB_STEP_SUMMARY || true
+          echo '```' >> $GITHUB_STEP_SUMMARY
 
       - name: Package IPA
         run: |
