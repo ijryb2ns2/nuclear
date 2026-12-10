@@ -76,35 +76,26 @@ jobs:
       - name: Build iOS Application
         run: |
           cd packages/player
-          export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
-          export APPLE_DEVELOPMENT_TEAM="0000000000"
-
-          echo "=== 1. BUILDING VIA TAURI ARCHIVE-ONLY ==="
-          npx tauri ios build --ci --archive-only || npx tauri ios build --archive-only || true
-
-          echo "=== 2. FALLBACK VIA XCODEBUILD IF NEEDED ==="
-          REAL_ARCHIVE=$(find src-tauri/gen/apple build -name "*.xcarchive" 2>/dev/null | head -n 1)
-          if [ -z "$REAL_ARCHIVE" ]; then
-            XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
-            echo "Found Xcode project: $XCODEPROJ"
-            if [ -n "$XCODEPROJ" ]; then
-              SCHEME=$(xcodebuild -project "$XCODEPROJ" -list 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{gsub(/^[ \t]+/,"");print;exit}')
-              [ -z "$SCHEME" ] && SCHEME="nuclear_iOS"
-              echo "Building scheme: '$SCHEME' with xcodebuild archive..."
-              mkdir -p build
-              xcodebuild archive \
-                -project "$XCODEPROJ" \
-                -scheme "$SCHEME" \
-                -destination "generic/platform=iOS" \
-                -archivePath "$(pwd)/build/Nuclear.xcarchive" \
-                CODE_SIGNING_ALLOWED=NO \
-                CODE_SIGNING_REQUIRED=NO \
-                CODE_SIGN_IDENTITY="" \
-                DEVELOPMENT_TEAM=""
-            fi
-          else
-            echo "Found existing xcarchive: $REAL_ARCHIVE"
+          XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
+          echo "Found Xcode project: $XCODEPROJ"
+          if [ -z "$XCODEPROJ" ]; then
+            echo "ERROR: Xcode project not found!"
+            exit 1
           fi
+          SCHEME=$(xcodebuild -project "$XCODEPROJ" -list 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{gsub(/^[ \t]+/,"");print;exit}')
+          [ -z "$SCHEME" ] && SCHEME="nuclear_iOS"
+          echo "Building scheme: '$SCHEME' with xcodebuild..."
+          mkdir -p build
+          xcodebuild build \
+            -project "$XCODEPROJ" \
+            -scheme "$SCHEME" \
+            -destination "generic/platform=iOS" \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            SYMROOT="$(pwd)/build"
 
       - name: Package IPA
         run: |
@@ -116,6 +107,5 @@ jobs:
           name: nuclear-ios-ipa
           path: |
             nuclear-ios.ipa
-            packages/player/build/**/*.xcarchive
-            packages/player/src-tauri/gen/apple/build/**/*.xcarchive
+            packages/player/build/**/*.app
           if-no-files-found: error
