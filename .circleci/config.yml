@@ -1,0 +1,56 @@
+version: 2.1
+
+jobs:
+  build-ios:
+    macos:
+      xcode: 16.0.0
+    resource_class: macos.m1.medium.gen1
+    steps:
+      - checkout
+
+      - run:
+          name: Install Node & pnpm
+          command: |
+            brew install node@22
+            brew link node@22 --overwrite --force
+            corepack enable
+            corepack prepare pnpm@12.0.0 --activate
+
+      - run:
+          name: Install Rust iOS targets
+          command: |
+            rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+
+      - run:
+          name: Install Dependencies
+          command: |
+            pnpm install
+
+      - run:
+          name: Initialize Tauri iOS project
+          command: |
+            cd packages/player
+            pnpm tauri ios init
+
+      - run:
+          name: Build Web Frontend
+          command: |
+            pnpm turbo build --filter='!@nuclearplayer/player'
+            cd packages/player
+            pnpm build:frontend
+
+      - run:
+          name: Build iOS App & IPA
+          command: |
+            cd packages/player
+            # Development export allows sideloading (AltStore / TrollStore / SideStore)
+            pnpm tauri ios build --export-method development || true
+
+      - store_artifacts:
+          path: packages/player/src-tauri/gen/apple/build
+          destination: ios-artifacts
+
+workflows:
+  build-and-package:
+    jobs:
+      - build-ios

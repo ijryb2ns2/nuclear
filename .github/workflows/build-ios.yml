@@ -1,0 +1,61 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js & pnpm
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable Corepack & pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@12.0.0 --activate
+
+      - name: Setup Rust & iOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Initialize Tauri iOS
+        run: |
+          cd packages/player
+          pnpm tauri ios init
+
+      - name: Build Web Frontend
+        run: |
+          pnpm turbo build --filter='!@nuclearplayer/player'
+          cd packages/player
+          pnpm build:frontend
+
+      - name: Build iOS IPA
+        run: |
+          cd packages/player
+          pnpm tauri ios build --export-method development
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuclear-ios-ipa
+          path: |
+            packages/player/src-tauri/gen/apple/build/**/*.ipa
+            packages/player/src-tauri/gen/apple/build/**/*.app
+          if-no-files-found: warn
