@@ -83,13 +83,14 @@ jobs:
           npx tauri ios build --ci --archive-only || npx tauri ios build --archive-only || true
 
           echo "=== 2. FALLBACK VIA XCODEBUILD IF NEEDED ==="
-          ARCHIVE_OR_APP=$(find src-tauri/gen/apple build $HOME/Library/Developer/Xcode -name "*.xcarchive" -o -name "*.app" 2>/dev/null | head -n 1)
-          if [ -z "$ARCHIVE_OR_APP" ]; then
+          REAL_ARCHIVE=$(find src-tauri/gen/apple build -name "*.xcarchive" 2>/dev/null | head -n 1)
+          if [ -z "$REAL_ARCHIVE" ]; then
             XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
             echo "Found Xcode project: $XCODEPROJ"
             if [ -n "$XCODEPROJ" ]; then
-              SCHEME=$(xcodebuild -project "$XCODEPROJ" -list 2>/dev/null | grep -A 5 "Schemes:" | tail -n +2 | tr -d ' ' | head -n 1)
-              echo "Building scheme: '$SCHEME' with xcodebuild..."
+              SCHEME=$(xcodebuild -project "$XCODEPROJ" -list 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{gsub(/^[ \t]+/,"");print;exit}')
+              [ -z "$SCHEME" ] && SCHEME="nuclear_iOS"
+              echo "Building scheme: '$SCHEME' with xcodebuild archive..."
               mkdir -p build
               xcodebuild archive \
                 -project "$XCODEPROJ" \
@@ -102,7 +103,7 @@ jobs:
                 DEVELOPMENT_TEAM=""
             fi
           else
-            echo "Found existing build product: $ARCHIVE_OR_APP"
+            echo "Found existing xcarchive: $REAL_ARCHIVE"
           fi
 
       - name: Package IPA
@@ -115,6 +116,6 @@ jobs:
           name: nuclear-ios-ipa
           path: |
             nuclear-ios.ipa
-            packages/player/src-tauri/gen/apple/build/**/*.ipa
-            packages/player/src-tauri/gen/apple/build/**/*.app
+            packages/player/build/**/*.xcarchive
+            packages/player/src-tauri/gen/apple/build/**/*.xcarchive
           if-no-files-found: error

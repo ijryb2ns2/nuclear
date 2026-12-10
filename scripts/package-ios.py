@@ -14,9 +14,11 @@ def sha256_file(path):
 
 def find_candidate_artifacts():
     search_dirs = [
+        "packages/player/build",
+        "packages/player/src-tauri/gen/apple",
         "packages/player",
         "build",
-        os.path.expanduser("~/Library/Developer/Xcode")
+        "."
     ]
     
     print("=== Scanning directories for iOS artifacts ===")
@@ -25,14 +27,21 @@ def find_candidate_artifacts():
     found_xcarchives = []
     found_apps = []
 
+    seen_dirs = set()
+
     for base in search_dirs:
         if not os.path.exists(base):
             continue
+        base_abs = os.path.abspath(base)
+        if base_abs in seen_dirs:
+            continue
+        seen_dirs.add(base_abs)
+        
         print(f"Scanning {base}...")
         for root, dirs, files in os.walk(base):
             # Check for existing .ipa
             for f in files:
-                if f.endswith(".ipa") and not "Payload" in root:
+                if f.endswith(".ipa") and "Payload" not in root and f != "nuclear-ios.ipa":
                     full_path = os.path.join(root, f)
                     try:
                         sz = os.path.getsize(full_path)
@@ -45,16 +54,20 @@ def find_candidate_artifacts():
             for d in list(dirs):
                 if d.endswith(".xcarchive"):
                     archive_path = os.path.join(root, d)
+                    print(f"Found xcarchive: {archive_path}")
                     apps_dir = os.path.join(archive_path, "Products", "Applications")
                     if os.path.exists(apps_dir):
                         for app in os.listdir(apps_dir):
                             if app.endswith(".app"):
-                                found_xcarchives.append(os.path.join(apps_dir, app))
-                    # Don't recurse further into xcarchive
+                                app_full = os.path.join(apps_dir, app)
+                                print(f"Found app inside xcarchive: {app_full}")
+                                found_xcarchives.append(app_full)
                     dirs.remove(d)
                 elif d.endswith(".app"):
-                    if not "Payload" in root:
-                        found_apps.append(os.path.join(root, d))
+                    if "Payload" not in root and "node_modules" not in root:
+                        app_full = os.path.join(root, d)
+                        print(f"Found standalone app bundle: {app_full}")
+                        found_apps.append(app_full)
                     dirs.remove(d)
 
     return found_ipas, found_xcarchives, found_apps
@@ -90,9 +103,10 @@ def main():
     output_ipa = "nuclear-ios.ipa"
     found_ipas, found_xcarchives, found_apps = find_candidate_artifacts()
 
-    print(f"Found IPAs: {found_ipas}")
-    print(f"Found xcarchive app bundles: {found_xcarchives}")
-    print(f"Found standalone app bundles: {found_apps}")
+    print(f"\nSummary of findings:")
+    print(f"  IPAs: {found_ipas}")
+    print(f"  XCArchive Apps: {found_xcarchives}")
+    print(f"  Standalone Apps: {found_apps}")
 
     if found_ipas:
         chosen_ipa = found_ipas[0][0]
@@ -108,10 +122,15 @@ def main():
         print(f"Packaging standalone app: {chosen_app}")
         make_ipa_from_app(chosen_app, output_ipa)
     else:
-        print("ERROR: No .ipa, .xcarchive, or .app found anywhere!")
-        print("Dumping packages/player/src-tauri tree:")
+        err_msg = "ERROR: No .ipa, .xcarchive, or .app found anywhere!"
+        print(err_msg)
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path and os.path.exists(summary_path):
+            with open(summary_path, "a") as f:
+                f.write(f"### {err_msg}\n")
+        print("\nAll files in packages/player/src-tauri:")
         for root, dirs, files in os.walk("packages/player/src-tauri"):
-            for name in files + dirs:
+            for name in files:
                 print(os.path.join(root, name))
         sys.exit(1)
 
@@ -121,11 +140,19 @@ def main():
 
     size = os.path.getsize(output_ipa)
     checksum = sha256_file(output_ipa)
-    print("========================================")
-    print(f" SUCCESS: {output_ipa} created!")
-    print(f" Size: {size:,} bytes ({size / (1024 * 1024):.2f} MB)")
-    print(f" SHA-256: {checksum}")
-    print("========================================")
+    banner = f"""
+==================================================
+ SUCCESS: iOS IPA Package Generated!
+ File:     {output_ipa}
+ Size:     {size:,} bytes ({size / (1024 * 1024):.2f} MB)
+ SHA-256:  {checksum}
+==================================================
+"""
+    print(banner)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a") as f:
+            f.write(f"```\n{banner}\n```\n")
 
 if __name__ == "__main__":
     main()
