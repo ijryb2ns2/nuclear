@@ -3,6 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   CableIcon,
   DiscIcon,
+  FlameIcon,
   GaugeIcon,
   HistoryIcon,
   ListMusicIcon,
@@ -119,6 +120,11 @@ const RootComponent = () => {
                   to="/lyrics"
                   icon={<MicVocalIcon />}
                   label={t('lyrics')}
+                />
+                <SidebarNavigationItem
+                  to="/ink"
+                  icon={<FlameIcon />}
+                  label="Ink Weekly"
                 />
                 <SidebarNavigationItem
                   to="/sources"
