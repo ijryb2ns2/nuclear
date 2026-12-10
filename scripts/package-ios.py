@@ -2,8 +2,8 @@
 import os
 import sys
 import shutil
-import zipfile
 import hashlib
+import traceback
 
 def sha256_file(path):
     h = hashlib.sha256()
@@ -67,7 +67,7 @@ def find_candidate_artifacts():
                 elif d.endswith(".app"):
                     if "Payload" not in root and "node_modules" not in root:
                         app_full = os.path.join(root, d)
-                        print(f"Found standalone app bundle: {app_full}")
+                        print(f"Found app bundle: {app_full}")
                         found_apps.append(app_full)
                     dirs.remove(d)
 
@@ -86,6 +86,7 @@ def find_candidate_artifacts():
     return found_ipas, found_xcarchives, found_apps
 
 def make_ipa_from_app(app_path, output_ipa):
+    output_ipa_abs = os.path.abspath(output_ipa)
     print(f"Packaging app bundle from: {app_path}")
     staging_dir = "ipa_staging"
     payload_dir = os.path.join(staging_dir, "Payload")
@@ -98,17 +99,15 @@ def make_ipa_from_app(app_path, output_ipa):
     dest_app_dir = os.path.join(payload_dir, app_name)
     shutil.copytree(app_path, dest_app_dir, symlinks=True)
     
-    print(f"Zipping Payload into {output_ipa}...")
-    if os.path.exists(output_ipa):
-        os.remove(output_ipa)
+    print(f"Zipping Payload into {output_ipa_abs}...")
+    if os.path.exists(output_ipa_abs):
+        os.remove(output_ipa_abs)
 
-    with zipfile.ZipFile(output_ipa, 'w', zipfile.ZIP_DEFLATED) as zipf:
-        for root, dirs, files in os.walk(staging_dir):
-            for file in files:
-                file_path = os.path.join(root, file)
-                rel_path = os.path.relpath(file_path, staging_dir)
-                zipf.write(file_path, rel_path)
-                
+    # Use native zip -yr to properly preserve Apple Framework directory symlinks
+    ret = os.system(f"cd {staging_dir} && zip -q -yr '{output_ipa_abs}' Payload")
+    if ret != 0:
+        print(f"Warning: zip command returned code {ret}")
+
     shutil.rmtree(staging_dir)
     print(f"Packaging completed.")
 
@@ -138,7 +137,7 @@ def main():
         err_msg = "ERROR: No .ipa, .xcarchive, or .app found anywhere!"
         print(err_msg)
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-        if summary_path and os.path.exists(summary_path):
+        if summary_path:
             with open(summary_path, "a") as f:
                 f.write(f"### {err_msg}\n")
         print("\nAll files in packages/player/src-tauri:")
@@ -168,4 +167,9 @@ def main():
             f.write(f"```\n{banner}\n```\n")
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        print(f"FATAL EXCEPTION in package-ios: {e}")
+        traceback.print_exc()
+        sys.exit(1)
