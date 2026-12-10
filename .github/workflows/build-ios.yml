@@ -70,19 +70,7 @@ jobs:
 
           PBX_TARGET=$(find packages/player/src-tauri/gen/apple -name "project.pbxproj" 2>/dev/null | head -n 1)
           if [ -n "$PBX_TARGET" ]; then
-            echo "Patching project.pbxproj at $PBX_TARGET for manual unsigned builds..."
-            python3 -c "
-import sys
-path = sys.argv[1]
-with open(path, 'r', encoding='utf-8') as f:
-    c = f.read()
-c = c.replace('CODE_SIGN_STYLE = Automatic;', 'CODE_SIGN_STYLE = Manual;')
-c = c.replace('DEVELOPMENT_TEAM = \"\";', 'DEVELOPMENT_TEAM = 0000000000;')
-c = c.replace('CODE_SIGN_IDENTITY = \"iPhone Developer\";', 'CODE_SIGN_IDENTITY = \"\";')
-c = c.replace('buildSettings = {', 'buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;')
-with open(path, 'w', encoding='utf-8') as f:
-    f.write(c)
-" "$PBX_TARGET"
+            python3 scripts/patch-ios-project.py "$PBX_TARGET"
           fi
 
       - name: Build iOS Application
