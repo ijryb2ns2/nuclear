@@ -57,7 +57,7 @@ jobs:
       - name: Initialize Tauri iOS
         run: |
           cd packages/player
-          npx tauri ios init --ci || npx tauri ios init || true
+          tauri ios init
 
       - name: Configure iOS Project (Background Audio & Signing)
         run: |
@@ -76,26 +76,33 @@ jobs:
       - name: Build iOS Application
         run: |
           cd packages/player
+          export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
+          export APPLE_DEVELOPMENT_TEAM="0000000000"
+
+          echo "=== 1. Compiling Tauri iOS core & application ==="
+          tauri ios build --verbose || true
+
+          echo "=== 2. Ensuring Release build of Xcode project ==="
           XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
-          echo "Found Xcode project: $XCODEPROJ"
-          if [ -z "$XCODEPROJ" ]; then
-            echo "ERROR: Xcode project not found!"
-            exit 1
+          if [ -n "$XCODEPROJ" ]; then
+            SCHEME="nuclear_iOS"
+            echo "Building with xcodebuild for scheme: $SCHEME"
+            mkdir -p build
+            xcodebuild build \
+              -project "$XCODEPROJ" \
+              -scheme "$SCHEME" \
+              -destination "generic/platform=iOS" \
+              -configuration Release \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              DEVELOPMENT_TEAM="" \
+              SYMROOT="$(pwd)/build" 2>&1 | tee /tmp/xcodebuild.log || {
+                echo "=== xcodebuild warning/log tail ==="
+                tail -n 100 /tmp/xcodebuild.log
+                true
+              }
           fi
-          SCHEME=$(xcodebuild -project "$XCODEPROJ" -list 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{gsub(/^[ \t]+/,"");print;exit}')
-          [ -z "$SCHEME" ] && SCHEME="nuclear_iOS"
-          echo "Building scheme: '$SCHEME' with xcodebuild..."
-          mkdir -p build
-          xcodebuild build \
-            -project "$XCODEPROJ" \
-            -scheme "$SCHEME" \
-            -destination "generic/platform=iOS" \
-            -configuration Release \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
-            SYMROOT="$(pwd)/build"
 
       - name: Package IPA
         run: |

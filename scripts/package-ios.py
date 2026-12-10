@@ -18,6 +18,7 @@ def find_candidate_artifacts():
         "packages/player/src-tauri/gen/apple",
         "packages/player",
         "build",
+        os.path.expanduser("~/Library/Developer/Xcode/DerivedData"),
         "."
     ]
     
@@ -69,6 +70,18 @@ def find_candidate_artifacts():
                         print(f"Found standalone app bundle: {app_full}")
                         found_apps.append(app_full)
                     dirs.remove(d)
+
+    def sort_score(p):
+        name = os.path.basename(p).lower()
+        score = 0
+        if "nuclear" in name:
+            score += 10
+        if "release" in p.lower():
+            score += 5
+        return score
+
+    found_apps.sort(key=sort_score, reverse=True)
+    found_xcarchives.sort(key=sort_score, reverse=True)
 
     return found_ipas, found_xcarchives, found_apps
 
