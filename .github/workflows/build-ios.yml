@@ -90,22 +90,14 @@ jobs:
           export ARCHS="arm64"
 
           echo "=== 1. Compiling Tauri iOS core & application ==="
-          tauri ios build --verbose --no-sign || tauri ios build --verbose || true
+          tauri ios build --verbose || true
 
-          # Ensure libapp_lib.a is staged into Externals/
-          STATIC_LIB=$(find src-tauri/target -name "libapp_lib.a" 2>/dev/null | grep release | head -n 1)
-          if [ -z "$STATIC_LIB" ]; then
-            STATIC_LIB=$(find src-tauri/target -name "libapp_lib.a" 2>/dev/null | head -n 1)
-          fi
-          if [ -z "$STATIC_LIB" ]; then
-            echo "Building Rust app_lib directly for aarch64-apple-ios..."
-            cargo build --package player --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib
-            STATIC_LIB="src-tauri/target/aarch64-apple-ios/release/libapp_lib.a"
-          fi
-          if [ -n "$STATIC_LIB" ] && [ -f "$STATIC_LIB" ]; then
+          # If libapp_lib.a was produced anywhere, ensure it is in Externals/
+          FOUND_LIB=$(find . -name "libapp_lib.a" 2>/dev/null | head -n 1)
+          if [ -n "$FOUND_LIB" ]; then
             mkdir -p src-tauri/gen/apple/Externals
-            cp -f "$STATIC_LIB" src-tauri/gen/apple/Externals/
-            echo "Staged libapp_lib.a from $STATIC_LIB to src-tauri/gen/apple/Externals/"
+            cp -f "$FOUND_LIB" src-tauri/gen/apple/Externals/
+            echo "Staged libapp_lib.a from $FOUND_LIB to src-tauri/gen/apple/Externals/"
           fi
           find src-tauri/gen/apple -name "libapp_lib.a" -o -name "*.a" 2>/dev/null || true
 
