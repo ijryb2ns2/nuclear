@@ -83,8 +83,8 @@ jobs:
           npx tauri ios build --ci --archive-only || npx tauri ios build --archive-only || true
 
           echo "=== 2. FALLBACK VIA XCODEBUILD IF NEEDED ==="
-          APP_EXISTS=$(find $HOME/Library/Developer/Xcode src-tauri/gen/apple -name "*.app" 2>/dev/null | head -n 1)
-          if [ -z "$APP_EXISTS" ]; then
+          ARCHIVE_OR_APP=$(find src-tauri/gen/apple build $HOME/Library/Developer/Xcode -name "*.xcarchive" -o -name "*.app" 2>/dev/null | head -n 1)
+          if [ -z "$ARCHIVE_OR_APP" ]; then
             XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
             echo "Found Xcode project: $XCODEPROJ"
             if [ -n "$XCODEPROJ" ]; then
@@ -102,36 +102,12 @@ jobs:
                 DEVELOPMENT_TEAM=""
             fi
           else
-            echo "Found existing app bundle: $APP_EXISTS"
+            echo "Found existing build product: $ARCHIVE_OR_APP"
           fi
 
       - name: Package IPA
         run: |
-          echo "=== SEARCHING FOR GENERATED .app OR .ipa FILES ==="
-          find . -name "*.ipa" -o -name "*.app" -o -name "*.xcarchive"
-
-          FOUND_IPA=$(find . -name "*.ipa" -not -path "*/Payload/*" 2>/dev/null | head -n 1)
-          if [ -n "$FOUND_IPA" ] && [ -s "$FOUND_IPA" ]; then
-            echo "Found existing IPA at $FOUND_IPA"
-            cp "$FOUND_IPA" nuclear-ios.ipa
-          else
-            FOUND_APP=$(find packages/player $HOME/Library/Developer/Xcode -name "*.app" 2>/dev/null | head -n 1)
-            if [ -n "$FOUND_APP" ]; then
-              echo "Packaging app from $FOUND_APP into nuclear-ios.ipa..."
-              rm -rf ipa_staging && mkdir -p ipa_staging/Payload
-              cp -a "$FOUND_APP" ipa_staging/Payload/
-              (cd ipa_staging && zip -yr ../nuclear-ios.ipa Payload)
-              rm -rf ipa_staging
-            fi
-          fi
-
-          if [ -f "nuclear-ios.ipa" ] && [ $(wc -c < "nuclear-ios.ipa") -gt 1000 ]; then
-            echo "Successfully generated nuclear-ios.ipa:"
-            ls -lh nuclear-ios.ipa
-          else
-            echo "ERROR: nuclear-ios.ipa was not found or is empty!"
-            exit 1
-          fi
+          python3 scripts/package-ios.py
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
