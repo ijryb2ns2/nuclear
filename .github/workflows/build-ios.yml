@@ -82,17 +82,14 @@ jobs:
       - name: Build iOS Application
         run: |
           cd packages/player
-          echo "=== TAURI IOS CLI HELP ==="
-          tauri ios build --help || true
-
           echo "=== ATTEMPTING TAURI IOS BUILD ==="
           export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
           export APPLE_DEVELOPMENT_TEAM="0000000000"
           tauri ios build --verbose || true
 
-          echo "=== CHECKING GENERATED ARTIFACTS / BUILDING VIA XCODEBUILD ==="
-          APP_EXISTS=$(find src-tauri/gen/apple $HOME/Library/Developer/Xcode -name "*.app" -type d 2>/dev/null | head -n 1)
-          if [ -z "$APP_EXISTS" ]; then
+          PRODUCED=$(find src-tauri/gen/apple -name "*.app" -o -name "*.ipa" 2>/dev/null | head -n 1)
+          if [ -z "$PRODUCED" ]; then
+            echo "No .app or .ipa produced by tauri cli, falling back to xcodebuild..."
             XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
             echo "Found Xcode project: $XCODEPROJ"
             if [ -n "$XCODEPROJ" ]; then
@@ -110,25 +107,38 @@ jobs:
                 SYMROOT="$(pwd)/src-tauri/gen/apple/build"
             fi
           else
-            echo "App already built: $APP_EXISTS"
+            echo "Artifact produced by tauri cli: $PRODUCED"
           fi
 
       - name: Package IPA
         run: |
-          mkdir -p build/Payload
-          APP_PATH=$(find packages/player/src-tauri/gen/apple $HOME/Library/Developer/Xcode -name "*.app" -type d 2>/dev/null | head -n1)
-          echo "Found app at: $APP_PATH"
-          if [ -n "$APP_PATH" ]; then
-            cp -a "$APP_PATH" build/Payload/
-            cd build && zip -yr ../nuclear-ios.ipa Payload
-            cd ..
-            echo "Successfully packaged nuclear-ios.ipa"
-            ls -lh nuclear-ios.ipa
+          echo "=== SEARCHING FOR ALL BUILT .app OR .ipa FILES ==="
+          find . -name "*.ipa" -o -name "*.app" -o -name "*.xcarchive"
+
+          FOUND_IPA=$(find . -name "*.ipa" -not -path "*/Payload/*" | head -n 1)
+          if [ -n "$FOUND_IPA" ]; then
+            echo "Found existing IPA at $FOUND_IPA"
+            cp "$FOUND_IPA" nuclear-ios.ipa
+          else
+            FOUND_APP=$(find packages/player -name "*.app" | head -n 1)
+            if [ -z "$FOUND_APP" ]; then
+              FOUND_APP=$(find . -name "*.app" -not -path "*/build/*" | head -n 1)
+            fi
+            if [ -n "$FOUND_APP" ]; then
+              echo "Packaging app at $FOUND_APP into nuclear-ios.ipa..."
+              rm -rf ipa_build && mkdir -p ipa_build/Payload
+              cp -a "$FOUND_APP" ipa_build/Payload/
+              (cd ipa_build && zip -yr ../nuclear-ios.ipa Payload)
+              rm -rf ipa_build
+            fi
           fi
-          IPA_PATH=$(find packages/player/src-tauri/gen/apple -name "*.ipa" 2>/dev/null | head -n1)
-          if [ -n "$IPA_PATH" ] && [ ! -f "nuclear-ios.ipa" ]; then
-            echo "Found existing IPA at: $IPA_PATH"
-            cp "$IPA_PATH" nuclear-ios.ipa
+
+          if [ -f "nuclear-ios.ipa" ]; then
+            echo "Successfully generated nuclear-ios.ipa:"
+            ls -lh nuclear-ios.ipa
+          else
+            echo "ERROR: nuclear-ios.ipa was not found or created!"
+            exit 1
           fi
 
       - name: Upload IPA Artifact
