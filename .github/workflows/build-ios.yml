@@ -85,11 +85,20 @@ jobs:
         run: pnpm exec turbo run build:frontend --filter=@nuclearplayer/player
 
       - name: Test remote audio fallback and stream resolution
-        run: pnpm --filter @nuclearplayer/player exec vitest run src/services/remoteStreamFallback.test.ts src/integration-tests/stream-resolution.test.tsx
+        run: pnpm --filter @nuclearplayer/player exec vitest run src/services/remoteStreamFallback.test.ts src/services/streamResolution/youtubeMatching.test.ts src/integration-tests/stream-resolution.test.tsx src/integration-tests/stream-verification.test.tsx
 
       - name: Initialize Tauri iOS
         working-directory: packages/player
         run: pnpm exec tauri ios init --ci
+
+      - name: Generate iOS app icons from the desktop logo
+        working-directory: packages/player
+        run: |
+          test -f src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/Contents.json
+          cp src-tauri/icons/icon.png "$RUNNER_TEMP/nuclear-desktop-icon.png"
+          pnpm exec tauri icon "$RUNNER_TEMP/nuclear-desktop-icon.png" --output src-tauri/icons --ios-color '#000000'
+          python3 ../../scripts/verify-ios-icons.py
+          cp src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png "$GITHUB_WORKSPACE/ios-app-icon.png"
 
       - name: Enable background audio
         run: |
@@ -123,6 +132,7 @@ jobs:
           path: |
             nuclear-ios.ipa
             nuclear-ios.ipa.sha256
+            ios-app-icon.png
             ios-resolvers.json
           if-no-files-found: error
           compression-level: 0

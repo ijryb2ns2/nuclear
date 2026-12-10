@@ -124,6 +124,83 @@ describe('Stream Resolution Integration', () => {
     });
   });
 
+  describe('when YouTube returns unrelated matches', () => {
+    it('skips an unrelated first result and plays the requested artist and song', async () => {
+      await useSettingsStore
+        .getState()
+        .setValue('core.playback.streamVerification', false);
+      providersHost.register(
+        new StreamingProviderBuilder()
+          .withId('youtube')
+          .withName('YouTube')
+          .withSearchForTrack(async () => [
+            createMockCandidate('wrong', 'Another Artist - Yellow'),
+            createMockCandidate('right', 'Coldplay - Yellow (Official Video)'),
+          ])
+          .withGetStreamUrl(async (id) => createMockStream(id))
+          .build(),
+      );
+      const item = {
+        id: 'strict-yellow',
+        track: {
+          title: 'Yellow',
+          artists: [{ name: 'Coldplay', roles: ['primary'] }],
+          source: { provider: 'lastfm', id: 'yellow' },
+        },
+        addedAtIso: new Date().toISOString(),
+      };
+      QueueWrapper.initQueue([item]);
+      await QueueWrapper.mount();
+      await StreamResolutionWrapper.waitForPlayback();
+      expect(StreamResolutionWrapper.playingStreamUrl).toBe(
+        'https://example.com/right.mp3',
+      );
+      expect(
+        StreamResolutionWrapper.getCurrentQueueItem()?.track.streamCandidates?.map(
+          (entry) => entry.id,
+        ),
+      ).toEqual(['right']);
+    });
+
+    it('does not play a different song when all search results are unrelated', async () => {
+      await useSettingsStore
+        .getState()
+        .setValue('core.playback.streamVerification', false);
+      const getStream = vi.fn(async (id: string) => createMockStream(id));
+      providersHost.register(
+        new StreamingProviderBuilder()
+          .withId('youtube')
+          .withName('YouTube')
+          .withSearchForTrack(async () => [
+            createMockCandidate('wrong', 'Coldplay - Paradise'),
+          ])
+          .withGetStreamUrl(getStream)
+          .build(),
+      );
+      QueueWrapper.initQueue([
+        {
+          id: 'strict-no-match',
+          track: {
+            title: 'Yellow',
+            artists: [{ name: 'Coldplay', roles: ['primary'] }],
+            source: { provider: 'lastfm', id: 'yellow' },
+            streamCandidates: [
+              createMockCandidate('stale-wrong', 'Another Artist - Yellow'),
+            ],
+          },
+          addedAtIso: new Date().toISOString(),
+        },
+      ]);
+      await QueueWrapper.mount();
+      await StreamResolutionWrapper.waitForError();
+      expect(StreamResolutionWrapper.getCurrentQueueItem()?.error).toBe(
+        'streaming:errors.noCandidatesFound',
+      );
+      expect(getStream).not.toHaveBeenCalled();
+      expect(StreamResolutionWrapper.getSoundState().src).toBeNull();
+    });
+  });
+
   describe('when stream resolution fails', () => {
     it('shows error state when no streaming provider is available', async () => {
       setupMetadataProvider();

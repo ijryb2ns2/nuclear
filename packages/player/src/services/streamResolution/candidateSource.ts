@@ -1,19 +1,27 @@
 import without from 'lodash-es/without';
 
 import type { StreamCandidate, Track } from '@nuclearplayer/model';
+import type { StreamingProvider } from '@nuclearplayer/plugin-sdk';
 
 import { providersHost } from '../providersHost';
 import { isStreamExpired, streamingHost } from '../streamingHost';
 import { streamVerification } from '../streamVerification';
+import { filterAutomaticYoutubeCandidates } from './youtubeMatching';
 
 export const candidatesForTrack = async (
   track: Track,
 ): Promise<StreamCandidate[] | undefined> => {
-  const cached = track.streamCandidates;
-  if (cached?.length && !cached.some(isStreamExpired)) {
+  const active = providersHost.getActive('streaming');
+  const descriptor = providersHost.get<StreamingProvider>(active, 'streaming');
+  const provider = `${active ?? ''} ${descriptor?.name ?? ''}`;
+  const cached = filterAutomaticYoutubeCandidates(
+    track,
+    track.streamCandidates ?? [],
+    provider,
+  );
+  if (cached.length && !cached.some(isStreamExpired)) {
     return cached;
   }
-
   const [result, verifiedStream] = await Promise.all([
     streamingHost.resolveCandidatesForTrack(track),
     streamVerification.getVerifiedStream(track),
@@ -24,7 +32,7 @@ export const candidatesForTrack = async (
   }
 
   if (!verifiedStream) {
-    return result.candidates;
+    return filterAutomaticYoutubeCandidates(track, result.candidates, provider);
   }
 
   const verified = result.candidates.find(
@@ -39,5 +47,12 @@ export const candidatesForTrack = async (
     },
   };
 
-  return [verified, ...without(result.candidates, verified)];
+  return filterAutomaticYoutubeCandidates(
+    track,
+    [verified, ...without(result.candidates, verified)],
+    provider,
+    verifiedStream.status === 'verifiedByUser'
+      ? verifiedStream.streamId
+      : undefined,
+  );
 };

@@ -22,3 +22,4 @@ flatpak/.flatpak-cargo-generator.py
 /nuclear-ios.ipa.sha256
 __pycache__/
 /ios-resolvers.json
+/ios-app-icon.png

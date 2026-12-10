@@ -12,6 +12,10 @@ import {
   fetchRemoteSearch,
   fetchRemoteStream,
 } from './remoteStreamFallback';
+import { rememberYtdlpSearchResults } from './ytdlpSearchMetadata';
+
+const remoteSearch = async (query: string, maxResults: number) =>
+  rememberYtdlpSearchResults(await fetchRemoteSearch(query, maxResults));
 
 export const ytdlpHost: YtdlpHost = {
   search: async (
@@ -24,12 +28,12 @@ export const ytdlpHost: YtdlpHost = {
         maxResults: maxResults ?? 10,
       });
       if (results.length) {
-        return results;
+        return rememberYtdlpSearchResults(results);
       }
     } catch {
-      return fetchRemoteSearch(query, maxResults ?? 10);
+      return remoteSearch(query, maxResults ?? 10);
     }
-    return fetchRemoteSearch(query, maxResults ?? 10);
+    return remoteSearch(query, maxResults ?? 10);
   },
 
   getStream: async (url: string): Promise<YtdlpStreamInfo> => {

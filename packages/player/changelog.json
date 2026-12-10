@@ -1,6 +1,13 @@
 [
   {
     "date": "2026-12-10T00:00",
+    "description": "Require matching song and artist metadata before automatically selecting YouTube audio, reject unrelated cached results and unrequested versions, and generate iOS app icons from the desktop logo.",
+    "type": "fix",
+    "contributors": [],
+    "tags": [{ "label": "Playback", "color": "green" }]
+  },
+  {
+    "date": "2026-12-10T00:00",
     "description": "Improve mobile YouTube fallback with native HTTP requests, bounded timeouts, alternate search filters, device-compatible audio selection, and an optional trusted Piped API in Playback settings. Distinguish unavailable sources from searches with no matches.",
     "type": "fix",
     "contributors": [],
