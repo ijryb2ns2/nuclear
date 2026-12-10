@@ -88,6 +88,8 @@ def find_candidate_artifacts():
 def make_ipa_from_app(app_path, output_ipa):
     output_ipa_abs = os.path.abspath(output_ipa)
     print(f"Packaging app bundle from: {app_path}")
+    print(f"::notice::Packaging app bundle: {app_path}")
+    
     staging_dir = "ipa_staging"
     payload_dir = os.path.join(staging_dir, "Payload")
     
@@ -97,19 +99,34 @@ def make_ipa_from_app(app_path, output_ipa):
     
     app_name = os.path.basename(app_path)
     dest_app_dir = os.path.join(payload_dir, app_name)
-    shutil.copytree(app_path, dest_app_dir, symlinks=True)
     
+    # Use native cp -R to preserve symlinks without Python copytree failures
+    print(f"Copying {app_path} to {payload_dir}...")
+    cp_cmd = f"cp -R '{os.path.abspath(app_path)}' '{os.path.abspath(payload_dir)}/'"
+    ret = os.system(cp_cmd)
+    if ret != 0 or not os.path.exists(dest_app_dir):
+        print(f"::warning::cp -R returned code {ret}, trying shutil.copytree fallback")
+        if os.path.exists(dest_app_dir):
+            shutil.rmtree(dest_app_dir)
+        shutil.copytree(app_path, dest_app_dir, symlinks=True, ignore_dangling_symlinks=True)
+
     print(f"Zipping Payload into {output_ipa_abs}...")
     if os.path.exists(output_ipa_abs):
         os.remove(output_ipa_abs)
 
-    # Use native zip -yr to properly preserve Apple Framework directory symlinks
-    ret = os.system(f"cd {staging_dir} && zip -q -yr '{output_ipa_abs}' Payload")
-    if ret != 0:
-        print(f"Warning: zip command returned code {ret}")
+    # Use native zip -q -r -y to properly preserve Apple Framework directory symlinks
+    zip_cmd = f"cd '{staging_dir}' && zip -q -r -y '{output_ipa_abs}' Payload"
+    ret = os.system(zip_cmd)
+    
+    # If zip fails or didn't produce file, use macOS ditto fallback
+    if ret != 0 or not os.path.exists(output_ipa_abs) or os.path.getsize(output_ipa_abs) < 1000:
+        print(f"::warning::zip command returned {ret}, attempting ditto fallback")
+        ditto_cmd = f"cd '{staging_dir}' && ditto -c -k --sequesterRsrc --keepParent Payload '{output_ipa_abs}'"
+        os.system(ditto_cmd)
 
-    shutil.rmtree(staging_dir)
-    print(f"Packaging completed.")
+    if os.path.exists(staging_dir):
+        shutil.rmtree(staging_dir)
+    print(f"Packaging step completed.")
 
 def main():
     output_ipa = "nuclear-ios.ipa"
@@ -135,7 +152,7 @@ def main():
         make_ipa_from_app(chosen_app, output_ipa)
     else:
         err_msg = "ERROR: No .ipa, .xcarchive, or .app found anywhere!"
-        print(err_msg)
+        print(f"::error::{err_msg}")
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary_path:
             with open(summary_path, "a") as f:
@@ -147,7 +164,8 @@ def main():
         sys.exit(1)
 
     if not os.path.exists(output_ipa) or os.path.getsize(output_ipa) < 1000:
-        print(f"ERROR: {output_ipa} does not exist or is under 1000 bytes!")
+        err_msg = f"ERROR: {output_ipa} does not exist or is under 1000 bytes!"
+        print(f"::error::{err_msg}")
         sys.exit(1)
 
     size = os.path.getsize(output_ipa)
@@ -161,6 +179,7 @@ def main():
 ==================================================
 """
     print(banner)
+    print(f"::notice::Successfully generated {output_ipa} ({size:,} bytes)")
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a") as f:
@@ -170,6 +189,9 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as e:
-        print(f"FATAL EXCEPTION in package-ios: {e}")
+        err_msg = f"FATAL EXCEPTION in package-ios: {e}"
+        print(f"::error::{err_msg}")
         traceback.print_exc()
+        for line in traceback.format_exc().splitlines():
+            print(f"::error::{line}")
         sys.exit(1)

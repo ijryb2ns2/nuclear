@@ -83,13 +83,45 @@ jobs:
           tauri ios build --verbose || true
 
           echo "=== 2. Ensuring Release build of Xcode project ==="
+          WORKSPACE=$(find src-tauri/gen/apple -name "*.xcworkspace" 2>/dev/null | head -n 1)
           XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
-          if [ -n "$XCODEPROJ" ]; then
+          echo "Discovered Workspace: $WORKSPACE"
+          echo "Discovered Project: $XCODEPROJ"
+
+          TARGET_FLAG=""
+          SCHEME=""
+          if [ -n "$WORKSPACE" ]; then
+            TARGET_FLAG="-workspace $WORKSPACE"
+            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json 2>/dev/null | jq -r '.workspace.schemes[0] // empty')
+          elif [ -n "$XCODEPROJ" ]; then
+            TARGET_FLAG="-project $XCODEPROJ"
+            SCHEME=$(xcodebuild -list -project "$XCODEPROJ" -json 2>/dev/null | jq -r '.project.schemes[0] // empty')
+          fi
+
+          if [ -z "$SCHEME" ] || [ "$SCHEME" = "null" ]; then
+            if [ -n "$WORKSPACE" ]; then
+              SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | awk '/Schemes:/{f=1;next} f && NF{gsub(/^[ \t]+/, ""); print; exit}')
+            elif [ -n "$XCODEPROJ" ]; then
+              SCHEME=$(xcodebuild -list -project "$XCODEPROJ" 2>/dev/null | awk '/Schemes:/{f=1;next} f && NF{gsub(/^[ \t]+/, ""); print; exit}')
+            fi
+          fi
+
+          if [ -z "$SCHEME" ] || [ "$SCHEME" = "null" ]; then
             SCHEME="nuclear_iOS"
-            echo "Building with xcodebuild for scheme: $SCHEME"
+          fi
+
+          echo "Using Scheme: $SCHEME"
+
+          PBX_TARGET=$(find src-tauri/gen/apple -name "project.pbxproj" 2>/dev/null | head -n 1)
+          if [ -n "$PBX_TARGET" ]; then
+            python3 ../../scripts/patch-ios-project.py "$PBX_TARGET"
+          fi
+
+          if [ -n "$TARGET_FLAG" ]; then
+            echo "Building with xcodebuild ($TARGET_FLAG) for scheme: $SCHEME"
             mkdir -p build
             xcodebuild build \
-              -project "$XCODEPROJ" \
+              $TARGET_FLAG \
               -scheme "$SCHEME" \
               -destination "generic/platform=iOS" \
               -configuration Release \
@@ -100,9 +132,13 @@ jobs:
               SYMROOT="$(pwd)/build" 2>&1 | tee /tmp/xcodebuild.log || {
                 echo "=== xcodebuild warning/log tail ==="
                 tail -n 100 /tmp/xcodebuild.log
+                grep -E "error:|FAILED" /tmp/xcodebuild.log | head -n 20 | while read line; do echo "::error::$line"; done
                 true
               }
           fi
+
+          echo "=== 3. Inspecting build output ==="
+          find build -name "*.app" -o -name "*.ipa" -o -name "*.xcarchive" 2>/dev/null || true
 
       - name: Package IPA
         run: |
