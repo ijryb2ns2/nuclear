@@ -30,6 +30,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check public YouTube resolver availability
+        timeout-minutes: 1
+        continue-on-error: true
+        run: python3 scripts/check-ios-resolvers.py
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -118,6 +123,7 @@ jobs:
           path: |
             nuclear-ios.ipa
             nuclear-ios.ipa.sha256
+            ios-resolvers.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -129,6 +135,7 @@ jobs:
           name: ios-build-diagnostics-${{ github.run_attempt }}
           path: |
             ios-build-*.log
+            ios-resolvers.json
             packages/player/src-tauri/gen/apple/**/*.pbxproj
             packages/player/src-tauri/gen/apple/**/*.plist
           if-no-files-found: warn

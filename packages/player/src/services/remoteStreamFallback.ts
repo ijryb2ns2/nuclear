@@ -10,12 +10,7 @@ import type {
 
 import { getSetting } from '../stores/settingsStore';
 import { Logger } from './logger';
-
-const PIPED_INSTANCES = [
-  'https://pipedapi.kavin.rocks',
-  'https://api.piped.private.coffee',
-  'https://pipedapi.leptons.xyz',
-];
+import PIPED_INSTANCES from './remoteStreamInstances.json';
 const REQUEST_TIMEOUT_MS = 6000;
 
 const nullableString = z.string().nullish();
