@@ -1,5 +1,6 @@
 import sys
 import os
+import re
 
 if len(sys.argv) < 2:
     print("Usage: python3 patch-ios-project.py <path-to-pbxproj>")
@@ -15,9 +16,12 @@ with open(path, "r", encoding="utf-8") as f:
 
 # Switch from automatic signing to manual unsigned build
 c = c.replace("CODE_SIGN_STYLE = Automatic;", "CODE_SIGN_STYLE = Manual;")
-c = c.replace('DEVELOPMENT_TEAM = "";', "DEVELOPMENT_TEAM = 0000000000;")
-c = c.replace('CODE_SIGN_IDENTITY = "iPhone Developer";', 'CODE_SIGN_IDENTITY = "";')
-c = c.replace("buildSettings = {", "buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;")
+c = re.sub(r'DEVELOPMENT_TEAM\s*=\s*[^;]+;', 'DEVELOPMENT_TEAM = "";', c)
+c = re.sub(r'CODE_SIGN_IDENTITY\s*=\s*[^;]+;', 'CODE_SIGN_IDENTITY = "";', c)
+c = re.sub(r'PROVISIONING_PROFILE_SPECIFIER\s*=\s*[^;]+;', 'PROVISIONING_PROFILE_SPECIFIER = "";', c)
+
+# Add CODE_SIGNING_ALLOWED and CODE_SIGNING_REQUIRED to all buildSettings
+c = c.replace("buildSettings = {", "buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = \"\";")
 
 with open(path, "w", encoding="utf-8") as f:
     f.write(c)

@@ -80,11 +80,11 @@ jobs:
           export APPLE_DEVELOPMENT_TEAM="0000000000"
 
           echo "=== 1. Compiling Tauri iOS core & application ==="
-          tauri ios build --verbose || true
+          tauri ios build --verbose --no-sign || tauri ios build --verbose || true
 
           echo "=== 2. Ensuring Release build of Xcode project ==="
-          WORKSPACE=$(find src-tauri/gen/apple -name "*.xcworkspace" 2>/dev/null | head -n 1)
-          XCODEPROJ=$(find src-tauri/gen/apple -name "*.xcodeproj" 2>/dev/null | head -n 1)
+          WORKSPACE=$(find src-tauri/gen/apple -maxdepth 1 -name "*.xcworkspace" 2>/dev/null | head -n 1)
+          XCODEPROJ=$(find src-tauri/gen/apple -maxdepth 1 -name "*.xcodeproj" 2>/dev/null | head -n 1)
           echo "Discovered Workspace: $WORKSPACE"
           echo "Discovered Project: $XCODEPROJ"
 
@@ -115,7 +115,7 @@ jobs:
             SCHEME=$(echo "$ALL_SCHEMES" | grep -v '^Pods-' | head -n 1)
           fi
           if [ -z "$SCHEME" ]; then
-            SCHEME="nuclear_iOS"
+            SCHEME="player_iOS"
           fi
 
           echo "Selected Scheme: $SCHEME"
@@ -138,13 +138,16 @@ jobs:
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
               DEVELOPMENT_TEAM="" \
+              CODE_SIGN_ENTITLEMENTS="" \
+              CODE_SIGN_STYLE="Manual" \
               SYMROOT="$(pwd)/build" 2>&1 | tee /tmp/xcodebuild.log
             
             XCODE_STATUS=${PIPESTATUS[0]}
             if [ $XCODE_STATUS -ne 0 ]; then
               echo "::error::xcodebuild build failed with exit code $XCODE_STATUS"
-              tail -n 100 /tmp/xcodebuild.log
-              grep -E "error:|FAILED" /tmp/xcodebuild.log | head -n 20 | while read line; do echo "::error::$line"; done
+              tail -n 30 /tmp/xcodebuild.log | while IFS= read -r line; do
+                echo "::error title=xcodebuild::$line"
+              done
               true
             fi
           fi
