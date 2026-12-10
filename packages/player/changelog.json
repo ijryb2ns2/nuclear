@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-10T00:00",
+    "description": "Improve mobile YouTube fallback with native HTTP requests, bounded timeouts, alternate search filters, device-compatible audio selection, and an optional trusted Piped API in Playback settings. Distinguish unavailable sources from searches with no matches.",
+    "type": "fix",
+    "contributors": [],
+    "tags": [{ "label": "Playback", "color": "green" }]
+  },
+  {
     "date": "2026-12-02T00:00",
     "description": "History API for plugins and MCP.",
     "type": "feature",

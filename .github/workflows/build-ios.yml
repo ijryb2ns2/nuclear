@@ -79,6 +79,9 @@ jobs:
       - name: Build player frontend and its dependencies
         run: pnpm exec turbo run build:frontend --filter=@nuclearplayer/player
 
+      - name: Test remote audio fallback and stream resolution
+        run: pnpm --filter @nuclearplayer/player exec vitest run src/services/remoteStreamFallback.test.ts src/integration-tests/stream-resolution.test.tsx
+
       - name: Initialize Tauri iOS
         working-directory: packages/player
         run: pnpm exec tauri ios init --ci

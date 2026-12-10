@@ -19,13 +19,17 @@ export const ytdlpHost: YtdlpHost = {
     maxResults?: number,
   ): Promise<YtdlpSearchResult[]> => {
     try {
-      return await invoke<YtdlpSearchResult[]>('ytdlp_search', {
+      const results = await invoke<YtdlpSearchResult[]>('ytdlp_search', {
         query,
         maxResults: maxResults ?? 10,
       });
+      if (results.length) {
+        return results;
+      }
     } catch {
       return fetchRemoteSearch(query, maxResults ?? 10);
     }
+    return fetchRemoteSearch(query, maxResults ?? 10);
   },
 
   getStream: async (url: string): Promise<YtdlpStreamInfo> => {

@@ -105,3 +105,13 @@ pnpm tauri ios build --export-method development
 ```bash
 python3 -m unittest discover -s scripts/tests -v
 ```
+
+## iOS 找不到 YouTube 音源時
+
+iOS 不執行 yt-dlp 子行程，必須透過遠端解析 API 取得搜尋結果與音訊網址。新版將 API 請求改走 Rust 原生 HTTP，避免 WebView CORS 限制；每次請求有 6 秒原生逾時及 7 秒前端保護。公共站台並行嘗試，音樂搜尋無結果會再查一般影片，音訊會先依裝置能力篩選並優先使用 MP4/AAC。
+
+在 **Preferences → Playback → Remote YouTube API (Piped)** 可選填你信任且可用的 **Piped API 基底 HTTPS 網址**，不是 Piped 網頁前端、YouTube 網址或任意 yt-dlp 服務。設定後優先使用該服務，失敗時再嘗試內建公共站台。搜尋文字與影片 ID 會傳送給解析服務，請勿填入不信任的網址。
+
+公共服務可能停機、限流，或因 YouTube 的限制無法解析。程式端的修正不能保證公共服務持續可用，也不能繞過私人影片、登入或地區／年齡限制。若服務全部失效，需要維護一個可用且符合 Piped API 格式的解析後端，不能只靠反覆重新打包 IPA 解決。模擬 API 的自動測試通過不代表已完成真實裝置與 YouTube 的連線驗證。
+
+回報問題時請附歌曲／影片連結、iOS 版本及 App 串流日誌；不要提供 Apple、Google 密碼、登入 Cookie 或其他憑證。

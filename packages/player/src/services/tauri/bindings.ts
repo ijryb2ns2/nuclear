@@ -160,6 +160,7 @@ export type HttpRequest_Deserialize = {
   method?: string | null;
   headers?: { [key in string]: string } | null;
   body?: string | null;
+  timeout_ms?: number | null;
 };
 
 export type HttpRequest_Serialize = {
@@ -167,6 +168,7 @@ export type HttpRequest_Serialize = {
   method: string | null;
   headers: { [key in string]: string } | null;
   body: string | null;
+  timeout_ms: number | null;
 };
 
 export type HttpResponse = {

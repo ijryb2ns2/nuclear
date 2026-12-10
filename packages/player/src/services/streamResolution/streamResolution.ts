@@ -40,6 +40,10 @@ export class StreamResolution {
       return;
     }
     if (!candidates) {
+      this.failItem(item.id, 'streaming:errors.sourceUnavailable');
+      return;
+    }
+    if (!candidates.length) {
       this.failItem(item.id, 'streaming:errors.noCandidatesFound');
       return;
     }

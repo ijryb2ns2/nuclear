@@ -97,6 +97,7 @@ pub struct HttpRequest {
     method: Option<String>,
     headers: Option<HashMap<String, String>>,
     body: Option<String>,
+    timeout_ms: Option<u32>,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -122,6 +123,11 @@ pub async fn http_fetch(request: HttpRequest) -> Result<HttpResponse, String> {
     let method_str = method.to_string();
 
     let mut req_builder = client.request(method, &request.url);
+    if let Some(timeout_ms) = request.timeout_ms {
+        req_builder = req_builder.timeout(std::time::Duration::from_millis(
+            u64::from(timeout_ms.clamp(1000, 30000)),
+        ));
+    }
 
     if let Some(ref headers) = request.headers {
         let mut header_map = HeaderMap::new();

@@ -187,6 +187,15 @@ export const CORE_SETTINGS: SettingDefinition[] = [
     widget: { type: 'number-input', min: 1, max: 10, step: 1 },
   },
   {
+    id: 'playback.remoteStreamApiUrl',
+    title: 'preferences.playback.remoteStreamApiUrl.title',
+    description: 'preferences.playback.remoteStreamApiUrl.description',
+    category: 'playback',
+    kind: 'string',
+    default: '',
+    widget: { type: 'text', placeholder: 'https://your-piped-api.example' },
+  },
+  {
     id: 'playback.streamVerification',
     title: 'preferences.playback.streamVerification.title',
     description: 'preferences.playback.streamVerification.description',

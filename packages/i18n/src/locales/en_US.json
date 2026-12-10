@@ -429,6 +429,10 @@
         "title": "Stream resolution retries",
         "description": "Number of times to retry resolving a stream URL before moving to the next candidate"
       },
+      "remoteStreamApiUrl": {
+        "title": "Remote YouTube API (Piped)",
+        "description": "Optional HTTPS base URL of a Piped API you trust. Used first when local yt-dlp is unavailable, including on iOS. Leave empty to use public services, which may be unavailable. Your searches and video IDs are sent to these services."
+      },
       "discoveryVariety": {
         "title": "Discovery variety",
         "description": "How far recommendations deviate from your current listening. Lower is closer.",
@@ -588,7 +592,8 @@
       }
     },
     "errors": {
-      "noCandidatesFound": "Failed to find stream candidates",
+      "noCandidatesFound": "No matching audio sources were found for this track.",
+      "sourceUnavailable": "The audio source service could not be reached or failed to search. This does not mean the song is missing. Check your connection or try another streaming provider. On iOS, a working Piped API can be set in Playback settings.",
       "allCandidatesFailed": "All stream candidates failed",
       "noProviderAvailable": "No streaming provider is available. Install a streaming plugin to play music.",
       "streamRecoveryFailed": "The stream became unavailable and could not be restored",

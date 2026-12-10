@@ -156,7 +156,24 @@ describe('Stream Resolution Integration', () => {
 
       const currentItem = StreamResolutionWrapper.getCurrentQueueItem();
       expect(currentItem?.status).toBe('error');
-      expect(currentItem?.error).toBe('streaming:errors.noCandidatesFound');
+      expect(currentItem?.error).toBe('streaming:errors.sourceUnavailable');
+    });
+
+    it('distinguishes an empty search from an unavailable source', async () => {
+      setupMetadataProvider();
+      providersHost.register(
+        new StreamingProviderBuilder()
+          .withSearchForTrack(async () => [])
+          .build(),
+      );
+
+      await AlbumWrapper.mountDirectly();
+      await AlbumWrapper.addTrackToQueueByTitle('Countdown');
+      await StreamResolutionWrapper.waitForError();
+
+      expect(StreamResolutionWrapper.getCurrentQueueItem()?.error).toBe(
+        'streaming:errors.noCandidatesFound',
+      );
     });
 
     it('shows error state when no provider is available to resolve a cached candidate', async () => {
