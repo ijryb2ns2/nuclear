@@ -86,3 +86,22 @@ pnpm tauri ios build --export-method development
 
 * **開發者自簽**：直接用 Xcode 連接手機並按 Run（Cmd + R）安裝。
 * **側載工具（Sideloading）**：將產出的 `.ipa` 透過 **AltStore**、**SideStore**、**Sideloadly** 或 **TrollStore** 側載至裝置。
+
+## GitHub Actions 自動產生 IPA
+
+在 **Actions → Build iOS IPA → Run workflow** 選擇工作分支，或推送至 `arena/**`／`master` 即會啟動。成功後下載該次執行的 **nuclear-ios-ipa** artifact，內含 `nuclear-ios.ipa` 與 SHA-256 校驗檔。
+
+- 使用 `macos-15-intel` 避開目前 macOS ARM runner 的容量阻塞；仍然交叉編譯成實機 **arm64**，不是模擬器版本。
+- 使用 lockfile 內的 Tauri CLI 與官方 `ios build --ci --target aarch64 --no-sign`，不需要 Apple 憑證或虛構 Team ID。
+- 只建置播放器前端及其依賴，快取 pnpm、Turbo 和 Rust，不建置網站／Storybook／模擬器。
+- 不跳過 Xcode 的 Rust 編譯階段、不忽略編譯失敗，也不搜尋整個 workspace 猜測產物。
+- 下載遇到暫時性網路錯誤會自動重試一次並沿用快取；程式碼／編譯錯誤會直接失敗，保留 **ios-build-diagnostics** 日誌供修復，並不會自動修改原始碼。
+- 上傳前驗證 ZIP 完整性、Payload 結構、實機平台、arm64 Mach-O 與執行權限。
+
+**注意：Actions 產出的是未簽名 IPA**，不能直接點擊安裝，也不是 TestFlight 發佈包。須使用支援的側載工具，以自己的 Apple 帳號重新簽名。實機背景播放與功能仍需另外測試。
+
+本機可先執行不需要 macOS 的打包測試：
+
+```bash
+python3 -m unittest discover -s scripts/tests -v
+```

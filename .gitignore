@@ -16,3 +16,8 @@ test-results
 flatpak/pnpm-sources.json
 flatpak/cargo-sources.json
 flatpak/.flatpak-cargo-generator.py
+# Local iOS build artifacts
+/ios-build-*.log
+/nuclear-ios.ipa
+/nuclear-ios.ipa.sha256
+__pycache__/

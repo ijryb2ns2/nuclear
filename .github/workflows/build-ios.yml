@@ -9,192 +9,104 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: 'true'
+      CARGO_TERM_COLOR: never
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js & pnpm
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .node-version
 
       - name: Enable Corepack & pnpm
         run: |
           corepack enable
           corepack prepare pnpm@12.0.0 --activate
+          echo "PNPM_STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
 
-      - name: Setup Rust & iOS targets
+      - name: Cache pnpm and frontend builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.PNPM_STORE_PATH }}
+            .turbo
+          key: ios-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            ios-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
+      - name: Setup Rust & iOS target
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
+          targets: aarch64-apple-ios
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode.app
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/player/src-tauri -> target
+          cache-on-failure: true
+
+      - name: Check Xcode and install prerequisites
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          if ! command -v xcodegen >/dev/null; then
+            brew install xcodegen
+          fi
 
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
-      - name: Install macOS prerequisites
-        run: |
-          brew install xcodegen || true
-          npm install -g @tauri-apps/cli
+      - name: Test IPA packaging
+        run: python3 -m unittest discover -s scripts/tests -v
 
-      - name: Prebuild dependencies
-        run: pnpm turbo build --filter='!@nuclearplayer/player'
-
-      - name: Build Web Frontend
-        run: |
-          cd packages/player
-          pnpm build:frontend
+      - name: Build player frontend and its dependencies
+        run: pnpm exec turbo run build:frontend --filter=@nuclearplayer/player
 
       - name: Initialize Tauri iOS
+        working-directory: packages/player
+        run: pnpm exec tauri ios init --ci
+
+      - name: Enable background audio
         run: |
-          cd packages/player
-          tauri ios init
+          python3 - <<'PY'
+          import pathlib
+          import plistlib
 
-      - name: Configure iOS Project (Background Audio & Signing)
-        run: |
-          PLIST_TARGET=$(find packages/player/src-tauri/gen/apple -name "Info.plist" 2>/dev/null | head -n 1)
-          if [ -n "$PLIST_TARGET" ]; then
-            echo "Found Info.plist at $PLIST_TARGET"
-            /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST_TARGET" 2>/dev/null || true
-            /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST_TARGET" 2>/dev/null || true
-          fi
+          plists = list(pathlib.Path('packages/player/src-tauri/gen/apple').rglob('Info.plist'))
+          if not plists:
+              raise SystemExit('Generated iOS Info.plist not found')
+          for path in plists:
+              with path.open('rb') as source:
+                  info = plistlib.load(source)
+              modes = info.setdefault('UIBackgroundModes', [])
+              if 'audio' not in modes:
+                  modes.append('audio')
+              with path.open('wb') as target:
+                  plistlib.dump(info, target)
+          PY
 
-          # Clear beforeBuildCommand in tauri.conf.json to avoid running pnpm during Xcode's Run Script phase
-          jq '.build.beforeBuildCommand = ""' packages/player/src-tauri/tauri.conf.json > /tmp/tauri.conf.json && mv /tmp/tauri.conf.json packages/player/src-tauri/tauri.conf.json
+      - name: Build unsigned iOS application
+        run: bash scripts/build-ios.sh
 
-          # Symlink CLI tools to /usr/local/bin so Xcode Run Script phases have access to them
-          sudo ln -sf $(which pnpm) /usr/local/bin/pnpm 2>/dev/null || true
-          sudo ln -sf $(which tauri) /usr/local/bin/tauri 2>/dev/null || true
-          sudo ln -sf $(which cargo) /usr/local/bin/cargo 2>/dev/null || true
-          sudo ln -sf $(which rustc) /usr/local/bin/rustc 2>/dev/null || true
-
-      - name: Build iOS Application
-        run: |
-          cd packages/player
-          export TAURI_APPLE_DEVELOPMENT_TEAM="0000000000"
-          export APPLE_DEVELOPMENT_TEAM="0000000000"
-          export ARCHS="arm64"
-          export TAURI_APP_PATH="$(pwd)/src-tauri"
-          export TAURI_FRONTEND_PATH="$(pwd)"
-
-          echo "=== 1. Compiling Tauri iOS core & application ==="
-          tauri ios build --verbose || true
-
-          # If libapp_lib.a was produced anywhere, stage across all possible externals paths
-          FOUND_LIB=$(find . -name "libapp_lib.a" 2>/dev/null | head -n 1)
-          if [ -z "$FOUND_LIB" ]; then
-            FOUND_LIB=$(find ../.. -name "libapp_lib.a" 2>/dev/null | head -n 1)
-          fi
-          if [ -n "$FOUND_LIB" ]; then
-            echo "Found libapp_lib.a at: $FOUND_LIB"
-            for dir in \
-              "src-tauri/gen/apple/Externals" \
-              "src-tauri/gen/apple/Externals/arm64" \
-              "src-tauri/gen/apple/Externals/arm64/Release" \
-              "src-tauri/gen/apple/Externals/arm64/release" \
-              "src-tauri/gen/apple/Externals/arm64/Debug" \
-              "src-tauri/gen/apple/Externals/arm64/debug" \
-              "src-tauri/gen/apple/Externals/Release" \
-              "src-tauri/gen/apple/Externals/release"; do
-                mkdir -p "$dir"
-                cp -f "$FOUND_LIB" "$dir/"
-            done
-            echo "Staged libapp_lib.a across all Xcode externals directories."
-          else
-            echo "::warning::libapp_lib.a not found yet"
-          fi
-          find src-tauri/gen/apple -name "libapp_lib.a" -o -name "*.a" 2>/dev/null || true
-
-          echo "=== 2. Ensuring Release build of Xcode project ==="
-          WORKSPACE=$(find src-tauri/gen/apple -maxdepth 1 -name "*.xcworkspace" 2>/dev/null | head -n 1)
-          XCODEPROJ=$(find src-tauri/gen/apple -maxdepth 1 -name "*.xcodeproj" 2>/dev/null | head -n 1)
-          echo "Discovered Workspace: $WORKSPACE"
-          echo "Discovered Project: $XCODEPROJ"
-
-          TARGET_FLAG=""
-          ALL_SCHEMES=""
-          if [ -n "$WORKSPACE" ]; then
-            TARGET_FLAG="-workspace $WORKSPACE"
-            ALL_SCHEMES=$(xcodebuild -list -workspace "$WORKSPACE" -json 2>/dev/null | jq -r '.workspace.schemes[]? // empty')
-          elif [ -n "$XCODEPROJ" ]; then
-            TARGET_FLAG="-project $XCODEPROJ"
-            ALL_SCHEMES=$(xcodebuild -list -project "$XCODEPROJ" -json 2>/dev/null | jq -r '.project.schemes[]? // empty')
-          fi
-
-          if [ -z "$ALL_SCHEMES" ]; then
-            if [ -n "$WORKSPACE" ]; then
-              ALL_SCHEMES=$(xcodebuild -list -workspace "$WORKSPACE" 2>/dev/null | awk '/Schemes:/{f=1;next} f && NF{gsub(/^[ \t]+/, ""); print}')
-            elif [ -n "$XCODEPROJ" ]; then
-              ALL_SCHEMES=$(xcodebuild -list -project "$XCODEPROJ" 2>/dev/null | awk '/Schemes:/{f=1;next} f && NF{gsub(/^[ \t]+/, ""); print}')
-            fi
-          fi
-
-          echo "All available schemes:"
-          echo "$ALL_SCHEMES"
-
-          # Pick the application scheme (exclude CocoaPods Pods-* schemes)
-          SCHEME=$(echo "$ALL_SCHEMES" | grep -v '^Pods-' | grep -iE 'nuclear|player|_ios' | head -n 1)
-          if [ -z "$SCHEME" ]; then
-            SCHEME=$(echo "$ALL_SCHEMES" | grep -v '^Pods-' | head -n 1)
-          fi
-          if [ -z "$SCHEME" ]; then
-            SCHEME="player_iOS"
-          fi
-
-          echo "Selected Scheme: $SCHEME"
-          echo "::notice::Selected Scheme for xcodebuild: $SCHEME"
-
-          PBX_TARGET=$(find src-tauri/gen/apple -name "project.pbxproj" 2>/dev/null | head -n 1)
-          if [ -n "$PBX_TARGET" ]; then
-            python3 ../../scripts/patch-ios-project.py "$PBX_TARGET"
-          fi
-
-          if [ -n "$TARGET_FLAG" ]; then
-            echo "Building with xcodebuild ($TARGET_FLAG) for scheme: $SCHEME"
-            mkdir -p build
-            xcodebuild build \
-              $TARGET_FLAG \
-              -scheme "$SCHEME" \
-              -destination "generic/platform=iOS" \
-              -configuration Release \
-              ARCHS="arm64" \
-              ONLY_ACTIVE_ARCH=NO \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              DEVELOPMENT_TEAM="" \
-              CODE_SIGN_ENTITLEMENTS="" \
-              CODE_SIGN_STYLE="Manual" \
-              SYMROOT="$(pwd)/build" 2>&1 | tee /tmp/xcodebuild.log
-            
-            XCODE_STATUS=${PIPESTATUS[0]}
-            if [ $XCODE_STATUS -ne 0 ]; then
-              echo "::error::xcodebuild build failed with exit code $XCODE_STATUS"
-              tail -n 30 /tmp/xcodebuild.log | while IFS= read -r line; do
-                echo "::error title=xcodebuild::$line"
-              done
-              ERR_MSG=$(grep -E -C 2 -i "(error:|fatal error:|\*\* BUILD FAILED \*\*)" /tmp/xcodebuild.log | head -n 30 || tail -n 30 /tmp/xcodebuild.log)
-              echo "$ERR_MSG" > /tmp/xcode_err.txt
-              gh api repos/ijryb2ns2/nuclear/commits/${{ github.sha }}/comments -F body=@/tmp/xcode_err.txt 2>/dev/null || true
-              exit $XCODE_STATUS
-            fi
-          fi
-
-          echo "=== 3. Inspecting build output ==="
-          find build -name "*.app" -o -name "*.ipa" -o -name "*.xcarchive" 2>/dev/null || true
-
-      - name: Package IPA
-        run: |
-          python3 scripts/package-ios.py
+      - name: Package and validate IPA
+        run: python3 scripts/package-ios.py
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
@@ -202,5 +114,19 @@ jobs:
           name: nuclear-ios-ipa
           path: |
             nuclear-ios.ipa
-            packages/player/build/**/*.app
+            nuclear-ios.ipa.sha256
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-diagnostics-${{ github.run_attempt }}
+          path: |
+            ios-build-*.log
+            packages/player/src-tauri/gen/apple/**/*.pbxproj
+            packages/player/src-tauri/gen/apple/**/*.plist
+          if-no-files-found: warn
+          retention-days: 7
